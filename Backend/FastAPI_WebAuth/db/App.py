@@ -13,11 +13,12 @@ from sqlalchemy import (
     delete,
     update,
     desc,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, insert as pg_insert
 from sqlalchemy.orm import Mapped, mapped_column
 
-from FastAPI_WebAuth.db.web_db import AsyncSessionLocal, Base
+from FastAPI_WebAuth.db.web_db import AsyncSessionLocal, Base, engine
 from FastAPI_WebAuth.AI_AI_AI_AI_AI_AI.embeddings import cosine_similarity
 from FastAPI_WebAuth.AI_AI_AI_AI_AI_AI.prompt_builder import detect_contact_relationship
 
@@ -462,6 +463,23 @@ async def Update_ContactName(email: str, whatsapp_number: str, contact_name: str
 # PgVector Memory Storage & Semantic Search
 # ============================================================================
 
+async def reconcile_memory_table() -> None:
+    """Proactively or reactively ensures 'memory' table has all required columns in Postgres."""
+    try:
+        async with engine.begin() as conn:
+            await conn.execute(text("ALTER TABLE memory ADD COLUMN IF NOT EXISTS email VARCHAR(100) DEFAULT '';"))
+            await conn.execute(text("ALTER TABLE memory ADD COLUMN IF NOT EXISTS whatsapp_number VARCHAR(50) DEFAULT '';"))
+            await conn.execute(text('ALTER TABLE memory ADD COLUMN IF NOT EXISTS "chatId" VARCHAR(100) DEFAULT \'\';'))
+            await conn.execute(text("ALTER TABLE memory ADD COLUMN IF NOT EXISTS sender_text TEXT DEFAULT '';"))
+            await conn.execute(text("ALTER TABLE memory ADD COLUMN IF NOT EXISTS contact_text TEXT DEFAULT '';"))
+            await conn.execute(text("ALTER TABLE memory ADD COLUMN IF NOT EXISTS memory_text TEXT DEFAULT '';"))
+            await conn.execute(text("ALTER TABLE memory ADD COLUMN IF NOT EXISTS created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW();"))
+            await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_memory_email ON memory (email);"))
+            await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_memory_whatsapp_number ON memory (whatsapp_number);"))
+    except Exception as e:
+        print(f"[db] reconcile_memory_table notice: {e}")
+
+
 async def Save_ChatMemory(
     email: str,
     whatsapp_number: str,
@@ -496,6 +514,28 @@ async def Save_ChatMemory(
             return True
         except Exception as e:
             await session.rollback()
+            err_str = str(e).lower()
+            if "column" in err_str and ("email" in err_str or "does not exist" in err_str):
+                print(f"[db] Missing column in 'memory' table. Running auto-reconciliation...")
+                await reconcile_memory_table()
+                try:
+                    async with Async_session() as retry_session:
+                        retry_mem = ChatMemories(
+                            email=email,
+                            whatsapp_number=clean_number,
+                            chatId=chatId or clean_number,
+                            sender_text=sender_text,
+                            contact_text=contact_text,
+                            memory_text=summary,
+                            embedding=embedding,
+                        )
+                        retry_session.add(retry_mem)
+                        await retry_session.commit()
+                        print(f"[db] Successfully saved memory after auto-reconciliation!")
+                        return True
+                except Exception as retry_err:
+                    print(f"[db] Save_ChatMemory retry failed: {retry_err}")
+                    return False
             print(f"[db] Save_ChatMemory failed: {e}")
             return False
 
@@ -511,44 +551,53 @@ async def Search_ChatMemories(
     using pgvector cosine distance order.
     """
     clean_number = (whatsapp_number or "").strip()
-    try:
-        async with Async_session() as session:
-            # Check if vector extension is usable via cosine_distance
-            try:
-                stmt = (
-                    select(ChatMemories)
-                    .where(
-                        ChatMemories.email == email,
-                        ChatMemories.whatsapp_number == clean_number,
+    for attempt in range(2):
+        try:
+            async with Async_session() as session:
+                # Check if vector extension is usable via cosine_distance
+                try:
+                    stmt = (
+                        select(ChatMemories)
+                        .where(
+                            ChatMemories.email == email,
+                            ChatMemories.whatsapp_number == clean_number,
+                        )
+                        .order_by(ChatMemories.embedding.cosine_distance(query_embedding))
+                        .limit(limit)
                     )
-                    .order_by(ChatMemories.embedding.cosine_distance(query_embedding))
-                    .limit(limit)
-                )
-                res = await session.execute(stmt)
-                rows = res.scalars().all()
-                return [r.to_dict() for r in rows]
-            except Exception:
-                # In-memory cosine similarity fallback if pgvector operator fails
-                fallback_stmt = (
-                    select(ChatMemories)
-                    .where(
-                        ChatMemories.email == email,
-                        ChatMemories.whatsapp_number == clean_number,
+                    res = await session.execute(stmt)
+                    rows = res.scalars().all()
+                    return [r.to_dict() for r in rows]
+                except Exception as inner_e:
+                    inner_err = str(inner_e).lower()
+                    if "column" in inner_err and ("email" in inner_err or "does not exist" in inner_err):
+                        raise inner_e
+                    # In-memory cosine similarity fallback if pgvector operator fails
+                    fallback_stmt = (
+                        select(ChatMemories)
+                        .where(
+                            ChatMemories.email == email,
+                            ChatMemories.whatsapp_number == clean_number,
+                        )
+                        .order_by(desc(ChatMemories.id))
+                        .limit(50)
                     )
-                    .order_by(desc(ChatMemories.id))
-                    .limit(50)
-                )
-                res = await session.execute(fallback_stmt)
-                all_rows = res.scalars().all()
-                scored = []
-                for row in all_rows:
-                    score = cosine_similarity(query_embedding, row.embedding)
-                    scored.append((score, row))
-                scored.sort(key=lambda x: x[0], reverse=True)
-                return [r.to_dict() for _, r in scored[:limit]]
-    except Exception as e:
-        print(f"[db] Search_ChatMemories failed: {e}")
-        return []
+                    res = await session.execute(fallback_stmt)
+                    all_rows = res.scalars().all()
+                    scored = []
+                    for row in all_rows:
+                        score = cosine_similarity(query_embedding, row.embedding)
+                        scored.append((score, row))
+                    scored.sort(key=lambda x: x[0], reverse=True)
+                    return [r.to_dict() for _, r in scored[:limit]]
+        except Exception as e:
+            err_str = str(e).lower()
+            if attempt == 0 and "column" in err_str and ("email" in err_str or "does not exist" in err_str):
+                await reconcile_memory_table()
+                continue
+            print(f"[db] Search_ChatMemories failed: {e}")
+            return []
+    return []
 
 
 async def List_ChatMemories(email: str, whatsapp_number: str | None = None, limit: int = 50) -> list[dict]:

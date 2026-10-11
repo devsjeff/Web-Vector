@@ -48,6 +48,46 @@ async def init_db() -> None:
     async with engine.begin() as conn:
         tables = [t for t in Base.metadata.sorted_tables if vector_ok or t.name != "memory"]
         await conn.run_sync(lambda sync_conn: Base.metadata.create_all(sync_conn, tables=tables))
+        await reconcile_schema(conn)
+
+
+async def reconcile_schema(conn) -> None:
+    """
+    Ensures that existing databases with pre-existing tables have all required columns.
+    Fixes cases where PostgreSQL already had an older 'memory' table without 'email', 'whatsapp_number', etc.
+    """
+    try:
+        # Check if table 'memory' exists in Postgres
+        res = await conn.execute(text("SELECT to_regclass('public.memory');"))
+        has_memory = res.scalar() is not None
+        if has_memory:
+            await conn.execute(text("ALTER TABLE memory ADD COLUMN IF NOT EXISTS email VARCHAR(100) DEFAULT '';"))
+            await conn.execute(text("ALTER TABLE memory ADD COLUMN IF NOT EXISTS whatsapp_number VARCHAR(50) DEFAULT '';"))
+            await conn.execute(text('ALTER TABLE memory ADD COLUMN IF NOT EXISTS "chatId" VARCHAR(100) DEFAULT \'\';'))
+            await conn.execute(text("ALTER TABLE memory ADD COLUMN IF NOT EXISTS sender_text TEXT DEFAULT '';"))
+            await conn.execute(text("ALTER TABLE memory ADD COLUMN IF NOT EXISTS contact_text TEXT DEFAULT '';"))
+            await conn.execute(text("ALTER TABLE memory ADD COLUMN IF NOT EXISTS memory_text TEXT DEFAULT '';"))
+            await conn.execute(text("ALTER TABLE memory ADD COLUMN IF NOT EXISTS created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW();"))
+            await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_memory_email ON memory (email);"))
+            await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_memory_whatsapp_number ON memory (whatsapp_number);"))
+    except Exception:
+        # SQLite tests or restricted permissions
+        pass
+
+    try:
+        res = await conn.execute(text("SELECT to_regclass('public.contact_chat_stats');"))
+        if res.scalar() is not None:
+            await conn.execute(text("ALTER TABLE contact_chat_stats ADD COLUMN IF NOT EXISTS contact_name VARCHAR(100);"))
+            await conn.execute(text("ALTER TABLE contact_chat_stats ADD COLUMN IF NOT EXISTS last_message VARCHAR(255) DEFAULT '';"))
+    except Exception:
+        pass
+
+    try:
+        res = await conn.execute(text("SELECT to_regclass('public.contact_configs');"))
+        if res.scalar() is not None:
+            await conn.execute(text("ALTER TABLE contact_configs ADD COLUMN IF NOT EXISTS contact_name VARCHAR(100);"))
+    except Exception:
+        pass
 
 
 async def check_user_exists(email: str) -> dict:

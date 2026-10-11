@@ -362,6 +362,9 @@ async function createSocket(authState: AuthenticationState): Promise<WASocket> {
     browser: Browsers.macOS("Web Vector"),
     markOnlineOnConnect: false, // do not steal the "online" status from the phone
     syncFullHistory: false, // we do not need the old chats
+    defaultQueryTimeoutMs: 60_000,
+    connectTimeoutMs: 60_000,
+    keepAliveIntervalMs: 25_000,
     // Required by newer Baileys: without getMessage, retries/receipts can fail with 4xx disconnects.
     getMessage: async () => undefined,
   });

@@ -206,6 +206,14 @@ async def _handle_one(msg, producer: AIOKafkaProducer) -> None:
 
 
 async def run_worker() -> None:
+    # Ensure database tables, pgvector extension, and column migrations are ready
+    try:
+        from FastAPI_WebAuth.db.web_db import init_db
+        await init_db()
+        print("[worker] Database schema verified and ready")
+    except Exception as e:
+        print(f"[worker] Database init warning: {e}")
+
     await _retry_start("topics", ensure_topics)
 
     consumer = AIOKafkaConsumer(

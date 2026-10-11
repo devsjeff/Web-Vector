@@ -46,7 +46,7 @@ export const env = {
 
   MAX_SESSIONS: number("MAX_SESSIONS", 10),
   HISTORY_SIZE: number("HISTORY_SIZE", 20),
-  REPLY_DEBOUNCE_MS: number("REPLY_DEBOUNCE_MS", 2000),
+  REPLY_DEBOUNCE_MS: number("REPLY_DEBOUNCE_MS", 500),
   CONTACT_RATE_LIMIT_PER_MIN: number("CONTACT_RATE_LIMIT_PER_MIN", 5),
   MESSAGE_MAX_AGE_SECONDS: number("MESSAGE_MAX_AGE_SECONDS", 120), // ignore messages older than this (offline backlog)
 };
