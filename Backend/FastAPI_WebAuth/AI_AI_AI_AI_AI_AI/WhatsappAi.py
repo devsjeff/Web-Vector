@@ -3,7 +3,7 @@ import re
 from openai import AsyncOpenAI
 
 LLM_BASE_URL = "https://openrouter.ai/api/v1"
-LLM_API_KEY = "REMOVED-API-KEY"
+LLM_API_KEY = "Buy your own "
 LLM_MODEL = "openrouter/free"
 LLM_MAX_TOKENS = 1000
 LLM_TIMEOUT_SECONDS = 60
