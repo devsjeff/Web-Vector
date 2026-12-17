@@ -297,7 +297,7 @@ export default function Whatsapp() {
 
           <div className={style.qrTile} aria-live="polite">
             {qr ? (
-              <QRCodeSVG value={qr} size={236} level="M" marginSize={1} bgColor="#ffffff" fgColor="#111b21" />
+              <QRCodeSVG value={qr} size={236} level="M" marginSize={1} bgColor="#ffffff" fgColor="#121212" />
             ) : status === "qr" || qrBusy || status === "connecting" ? (
               <div className={style.qrWait}>
                 <span className={style.spinner} />

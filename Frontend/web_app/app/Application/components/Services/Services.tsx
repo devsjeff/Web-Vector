@@ -51,6 +51,7 @@ export default function Services() {
                 <button
                   key={service.id}
                   type="button"
+                  data-service={service.id}
                   className={`${style.serviceButton} ${selectedService === service.id ? style.serviceButtonActive : ""}`}
                   onClick={() => setSelectedService(service.id)}
                   aria-pressed={selectedService === service.id}

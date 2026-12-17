@@ -33,10 +33,10 @@ export const services: ServiceDefinition[] = [
   {
     id: "workflows",
     status: "live",
-    name: "Event & Workflow Automations",
-    shortName: "WF",
+    name: "How replies are made",
+    shortName: "HW",
     category: "workflows",
-    description: "Trigger-based rule engine: automatic lead routing, customer qualification, follow-up chains, and multi-step agent actions.",
+    description: "A plain explanation of the six steps every incoming message goes through, from picking the tone to saving what matters.",
   },
   {
     id: "vector_memory",

@@ -1,121 +1,66 @@
-"use client";
-
-import { useState } from "react";
 import styles from "./WorkflowAutomations.module.css";
 
-interface WorkflowItem {
-  id: string;
-  title: string;
-  description: string;
-  trigger: string;
-  action: string;
-  enabled: boolean;
-  executions: number;
-}
-
-const INITIAL_WORKFLOWS: WorkflowItem[] = [
+// A read-only explanation of what happens to every incoming message. This is the real order of steps in the
+// worker; nothing on this page is a counter or a switch, because there is nothing here to switch.
+const STEPS = [
   {
-    id: "wf-1",
-    title: "Semantic Vector Recall & Context Augmentation",
-    description: "Intercepts every incoming message, queries PgVector for historical contact context, and injects pertinent past facts before prompt construction.",
-    trigger: "Inbound Message",
-    action: "PgVector 768-dim Query -> LLM Context",
-    enabled: true,
-    executions: 142,
+    title: "A message arrives",
+    text: "Someone writes to your linked WhatsApp. If the assistant is off for that chat, nothing else happens.",
+    color: "sky",
   },
   {
-    id: "wf-2",
-    title: "Per-Contact Persona & Sarcasm Dispatcher",
-    description: "Evaluates contact phone number against custom persona registry. Applies unique sarcasm, playful roast, or formal styling with global fallback.",
-    trigger: "Contact Number Match",
-    action: "Dynamic Style Persona Injection",
-    enabled: true,
-    executions: 89,
+    title: "It works out who is writing",
+    text: "It reads the saved name and the relationship you set, then uses the tone you picked for that person. On Auto it chooses a tone from those clues.",
+    color: "lemon",
   },
   {
-    id: "wf-3",
-    title: "Auto-Memory Extraction & Indexing",
-    description: "Analyzes finished assistant turns for customer preferences, appointment requests, or key details and commits vector embeddings to Postgres.",
-    trigger: "Turn Completed",
-    action: "Generate Vector -> Store into PgVector",
-    enabled: true,
-    executions: 76,
+    title: "It recalls what matters",
+    text: "It looks through the facts saved about this person and keeps only the ones that fit this message. Text in a message that tries to give the assistant orders is ignored.",
+    color: "mint",
   },
   {
-    id: "wf-4",
-    title: "Webhook Sync for CRM & Appointments",
-    description: "Dispatches HTTP POST webhooks to external endpoints when the AI identifies a booking request or lead qualification.",
-    trigger: "Intent: Booking / Action",
-    action: "HTTP POST /webhook/sync",
-    enabled: false,
-    executions: 12,
+    title: "It matches their style",
+    text: "It adds what it has learned about how they write, and how you usually answer them: language mix, length, emoji and the words you use for each other.",
+    color: "peach",
   },
-];
+  {
+    title: "It writes the reply",
+    text: "The model you connected writes the answer in that tone, and the reply is sent from your WhatsApp.",
+    color: "azure",
+  },
+  {
+    title: "It saves what is worth keeping",
+    text: "Short facts are saved, with passwords, OTPs, card and ID numbers masked first. Style notes are updated from their messages and yours, never from what the assistant said itself.",
+    color: "marigold",
+  },
+] as const;
 
-export default function WorkflowAutomations() {
-  const [workflows, setWorkflows] = useState<WorkflowItem[]>(INITIAL_WORKFLOWS);
-
-  const toggleWorkflow = (id: string) => {
-    setWorkflows((prev) =>
-      prev.map((w) => (w.id === id ? { ...w, enabled: !w.enabled } : w))
-    );
-  };
-
+export default function HowRepliesWork() {
   return (
     <div className={styles.container}>
       <header className={styles.header}>
-        <div className={styles.eyebrow}>AUTOMATION CORE</div>
-        <h1 className={styles.title}>Event & Workflow Automations</h1>
+        <h1 className={styles.title}>How replies are made</h1>
         <p className={styles.description}>
-          Orchestrate multi-step AI triggers, semantic memory extraction, external webhooks,
-          and automated actions across all connected channels.
+          The same six steps run for every message. You control them from the Chats and Memory tabs of WhatsApp: tone per person, what is remembered, and what is
+          learned.
         </p>
       </header>
 
-      {/* Stats Overview */}
-      <div className={styles.statsGrid}>
-        <div className={styles.statCard}>
-          <small>Active Pipelines</small>
-          <strong>{workflows.filter((w) => w.enabled).length} of {workflows.length}</strong>
-        </div>
-        <div className={styles.statCard}>
-          <small>Total Automated Actions</small>
-          <strong>{workflows.reduce((acc, w) => acc + w.executions, 0)}</strong>
-        </div>
-        <div className={styles.statCard}>
-          <small>PgVector Memory Links</small>
-          <strong>Active (768d)</strong>
-        </div>
-      </div>
-
-      {/* Workflow List */}
-      <div className={styles.workflowList}>
-        {workflows.map((wf) => (
-          <div key={wf.id} className={styles.workflowCard}>
-            <div className={styles.flowInfo}>
-              <div className={styles.flowTitleRow}>
-                <h3>{wf.title}</h3>
-                <span className={styles.badge}>{wf.executions} executions</span>
-              </div>
-              <p className={styles.flowDesc}>{wf.description}</p>
-              <div className={styles.pipelineSteps}>
-                <span className={styles.stepPill}>⚡ Trigger: {wf.trigger}</span>
-                <span className={styles.stepArrow}>➔</span>
-                <span className={styles.stepPill}>⚙️ Action: {wf.action}</span>
-              </div>
+      <ol className={styles.steps}>
+        {STEPS.map((step, i) => (
+          <li key={step.title} className={styles.step}>
+            <span className={styles.number} style={{ background: `var(--${step.color})` }} aria-hidden="true">
+              {i + 1}
+            </span>
+            <div>
+              <h2>{step.title}</h2>
+              <p>{step.text}</p>
             </div>
-
-            <label className={styles.switch}>
-              <input
-                type="checkbox"
-                checked={wf.enabled}
-                onChange={() => toggleWorkflow(wf.id)}
-              />
-              <span className={styles.slider} />
-            </label>
-          </div>
+          </li>
         ))}
-      </div>
+      </ol>
+
+      <p className={styles.planned}>Not built yet: webhooks to other systems, and scheduled messages. They are listed under “Coming soon” on the left.</p>
     </div>
   );
 }

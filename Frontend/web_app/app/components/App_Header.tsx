@@ -1,21 +1,15 @@
-"use client";
-
-import Image from "next/image";
-import Logo from "../icon.png";
-import { Fira_Sans } from "next/font/google";
-
-const firaSans = Fira_Sans({
-  weight: "700",
-  subsets: ["latin"],
-});
+import Link from "next/link";
+import Logo from "./pop/Logo";
+import { RoughRule } from "./pop/Doodles";
+import style from "./AppChrome.module.css";
 
 export default function AppHeader() {
   return (
-    <header className="app-header">
-      <a href="/Application" className="app-brand" aria-label="Web Vector home">
-        <Image src={Logo} alt="Web Vector logo" width={36} height={36} priority className="app-brand-logo" />
-        <span className={firaSans.className}>WEB VECTOR</span>
-      </a>
+    <header className={style.header}>
+      <Link href="/Application" className={style.brand} aria-label="Web-Vector dashboard">
+        <Logo size={36} />
+      </Link>
+      <RoughRule className={style.rule} />
     </header>
   );
 }

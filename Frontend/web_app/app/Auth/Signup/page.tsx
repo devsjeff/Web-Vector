@@ -3,7 +3,8 @@
 import { useEffect, useState, FormEvent } from "react";
 import Link from "next/link";
 import { Backend_urls, Frontend_Links } from "../../configurations";
-import style from "./signup.module.css";
+import style from "../auth.module.css";
+import Logo from "../../components/pop/Logo";
 import { useRouter } from "next/navigation";
 
 type Step = "email" | "details";
@@ -206,7 +207,9 @@ export default function SignupPage() {
     <main className={style.signupPage}>
       <div className={style.signupCard}>
 
-        <div className={style.logo}>WEB VECTOR</div>
+        <Link href="/Home" className={style.logo} aria-label="Web-Vector home" style={{ display: "inline-flex" }}>
+          <Logo size={40} />
+        </Link>
 
         {/* ================= STEP 1: EMAIL ================= */}
 
@@ -245,7 +248,7 @@ export default function SignupPage() {
                   ? "Sending OTP..."
                   : otpCooldown > 0
                     ? `Try again in ${otpCooldown}s`
-                    : "Send OTP →"}
+                    : "Send OTP"}
               </button>
             </form>
           </>
@@ -368,7 +371,7 @@ export default function SignupPage() {
                 className={style.signupButton}
                 disabled={loading}
               >
-                {loading ? "Creating account..." : "Create account →"}
+                {loading ? "Creating account..." : "Create account"}
               </button>
             </form>
 

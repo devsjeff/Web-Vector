@@ -9,6 +9,13 @@ import type { MemoryItem } from "../../../../../lib/types";
 
 export const KIND_LABEL: Record<string, string> = {
   fact: "Fact",
+  identity: "About them",
+  relation: "Relation",
+  preference: "Preference",
+  work: "Work",
+  location: "Place",
+  health: "Health",
+  schedule: "Routine",
   event: "Date",
   commitment: "Reminder",
   episode: "Moment",

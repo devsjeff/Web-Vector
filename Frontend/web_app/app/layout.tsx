@@ -1,9 +1,11 @@
+import "@fontsource-variable/bricolage-grotesque/index.css";
+import "@fontsource-variable/hanken-grotesk/index.css";
 import "./globals.css";
 
 export const metadata = {
-  title: "WEB VECTOR — WhatsApp AI Assistant",
+  title: "Web-Vector: WhatsApp replies in your voice",
   description:
-    "An AI assistant for WhatsApp that understands context, remembers useful information, accesses tools, and performs useful actions.",
+    "A WhatsApp assistant that answers in the right tone for each person, learns how they write, and remembers what matters without keeping secrets.",
 };
 
 export default function RootLayout({
@@ -12,7 +14,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html  lang="en" data-scroll-behavior="smooth">
+    <html lang="en" data-scroll-behavior="smooth">
       <body>{children}</body>
     </html>
   );

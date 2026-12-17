@@ -2,7 +2,8 @@
 import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
 import Link from "next/link";
-import style from "./ForgotPassword.module.css";
+import style from "../auth.module.css";
+import Logo from "../../components/pop/Logo";
 import {Backend_urls , Frontend_Links} from "../../configurations" ;
 
 export default function ForgotPasswordPage() {
@@ -160,7 +161,9 @@ export default function ForgotPasswordPage() {
     <main className={style.forgotPage}>
       <div className={style.forgotCard}>
         {/* LOGO */}
-        <div className={style.logo}>WEB VECTOR</div>
+        <Link href="/Home" className={style.logo} aria-label="Web-Vector home" style={{ display: "inline-flex" }}>
+          <Logo size={40} />
+        </Link>
 
         {/* TITLE */}
         <h1>Reset password</h1>
@@ -204,7 +207,7 @@ export default function ForgotPasswordPage() {
 
           {/* RESET */}
           <button type="submit" className={style.resetButton} disabled={!otpSent || resetLoading}>
-            {resetLoading ? "Resetting password..." : "Reset password →"}
+            {resetLoading ? "Resetting password..." : "Reset password"}
           </button>
         </form>
 

@@ -1,0 +1,34 @@
+/* Top bar of the dashboard: logo on the left, profile button (fixed, see Profile.module.css) on the right. */
+
+.header {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  height: 64px;
+  padding: 0 24px;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.brand {
+  display: inline-flex;
+}
+
+.rule {
+  position: absolute;
+  right: 0;
+  bottom: -2px;
+  left: 0;
+  width: 100%;
+  height: 6px;
+}
+
+@media (max-width: 600px) {
+  .header {
+    padding: 0 14px;
+  }
+}

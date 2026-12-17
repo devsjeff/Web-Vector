@@ -5,14 +5,13 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import s from "./ui.module.css";
 import { avatarHue, initials } from "../../../../lib/api";
 
+// A contact keeps the same colour between visits: the number picks one of the product's pop colours.
+const AVATAR_COLORS = ["var(--sky)", "var(--mint)", "var(--lemon)", "var(--peach)", "var(--azure)", "var(--emerald)", "var(--marigold)"];
+
 export function Avatar({ name, number, size = 44 }: { name?: string | null; number: string; size?: number }) {
-  const hue = avatarHue(number);
+  const color = AVATAR_COLORS[Math.floor((avatarHue(number) / 360) * AVATAR_COLORS.length) % AVATAR_COLORS.length];
   return (
-    <span
-      className={s.avatar}
-      style={{ width: size, height: size, fontSize: size * 0.36, background: `hsl(${hue} 38% 30%)`, color: `hsl(${hue} 80% 88%)` }}
-      aria-hidden="true"
-    >
+    <span className={s.avatar} style={{ width: size, height: size, fontSize: size * 0.36, background: color }} aria-hidden="true">
       {initials(name, number)}
     </span>
   );

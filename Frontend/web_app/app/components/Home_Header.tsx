@@ -1,51 +1,26 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-
-import Image from "next/image";
-import Logo from "../icon.png";
-import { Fira_Sans } from "next/font/google";
-
-const firaSans = Fira_Sans({
-  weight: "700",
-  subsets: ["latin"],
-});
+import { useState } from "react";
+import Logo from "./pop/Logo";
+import { API_URL } from "../lib/api";
+import style from "./HomeChrome.module.css";
 
 export default function Header() {
   const [loading, setLoading] = useState(false);
-
   const router = useRouter();
 
-  // Stop page scrolling while checking authentication
-  useEffect(() => {
-    document.body.style.overflow = loading ? "hidden" : "";
-
-    return () => {
-      document.body.style.overflow = "";
-    };
-  }, [loading]);
-
+  // Signed in -> the dashboard, otherwise the login page.
   async function handleUse() {
     setLoading(true);
-
     try {
-      const login = localStorage.getItem("Login") 
-      
-      if (!login) {
-      router.push("/Auth/Login");
-      return;}
-
-      const response = await fetch("http://localhost:8000/auth", {
-        credentials: "include",
-      })
-
-      if (response.ok) {
-        router.push("/Application");
-      } else {
+      if (!localStorage.getItem("Login")) {
         router.push("/Auth/Login");
+        return;
       }
-    
+      const response = await fetch(`${API_URL}/auth`, { credentials: "include" });
+      router.push(response.ok ? "/Application" : "/Auth/Login");
     } catch (error) {
       console.error(error);
       router.push("/Auth/Login");
@@ -53,39 +28,23 @@ export default function Header() {
   }
 
   return (
-    <>
-      {/* Blur + block interaction with everything behind Header */}
-      {loading && <div className="blur-layer"></div>}
+    <header className={style.header}>
+      <div className={style.bar}>
+        <Link href="/Home" className={style.brand} aria-label="Web-Vector home">
+          <Logo size={42} />
+        </Link>
 
-      <header className="site-header">
-        <a href="#top" className="brand">
-          <Image
-            src={Logo}
-            alt="Web Vector logo"
-            width={38}
-            height={38}
-            priority
-            className="brand-logo"
-          />
-
-          <span className={firaSans.className}>WEB VECTOR</span>
-        </a>
-
-        <nav className="site-nav" aria-label="Main navigation">
-          <a href="#capabilities">Capabilities</a>
-          <a href="#how-it-works">How it works</a>
-          <a href="#get-started">Overview</a>
+        <nav className={style.nav} aria-label="Main">
+          <a href="#how">How it works</a>
+          <a href="#tones">Tones</a>
+          <a href="#memory">Memory</a>
+          <a href="#learning">Learning</a>
         </nav>
 
-        <button
-          onClick={handleUse}
-          className="header-button"
-          disabled={loading}
-        >
-          {loading ? "Redirecting..." : "Use"}
-          <span>→</span>
+        <button type="button" onClick={handleUse} className={style.cta} disabled={loading}>
+          {loading ? "Opening…" : "Open app"}
         </button>
-      </header>
-    </>
+      </div>
+    </header>
   );
 }
