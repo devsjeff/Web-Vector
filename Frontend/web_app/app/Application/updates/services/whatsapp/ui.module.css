@@ -1,0 +1,241 @@
+/* Shared primitives. They use the --wa-* palette defined on Whatsapp.module.css's .root. */
+
+.avatar {
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 50%;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  user-select: none;
+}
+
+/* toggle row ----------------------------------------------------------- */
+
+.toggleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--wa-panel-2);
+  cursor: pointer;
+}
+
+.toggleText {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.toggleText b {
+  font-weight: 600;
+}
+
+.toggleText small {
+  color: var(--wa-muted);
+  line-height: 1.45;
+}
+
+.switch {
+  appearance: none;
+  position: relative;
+  flex: 0 0 40px;
+  width: 40px;
+  height: 22px;
+  border-radius: 999px;
+  background: #3b4a54;
+  cursor: pointer;
+  transition: background 160ms ease;
+}
+
+.switch::after {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #e9edef;
+  content: "";
+  transition: transform 160ms ease;
+}
+
+.switch:checked {
+  background: var(--wa-green);
+}
+
+.switch:checked::after {
+  transform: translateX(18px);
+}
+
+.switch:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* segmented control ------------------------------------------------------ */
+
+.segmented {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--wa-panel-2);
+}
+
+.seg,
+.segOn {
+  min-height: 30px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--wa-muted);
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.82rem;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.seg:hover {
+  color: var(--wa-text);
+}
+
+.segOn {
+  background: var(--wa-green);
+  color: #04130f;
+}
+
+/* buttons used by ConfirmButton and forms ---------------------------------- */
+
+.btnDanger,
+.btnDangerSolid,
+.btnQuiet {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 13px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.82rem;
+}
+
+.btnDanger {
+  border-color: rgba(241, 92, 109, 0.35);
+  background: transparent;
+  color: var(--wa-red);
+}
+
+.btnDanger:hover:not(:disabled) {
+  background: rgba(241, 92, 109, 0.12);
+}
+
+.btnDangerSolid {
+  background: var(--wa-red);
+  color: #2a070c;
+}
+
+.btnQuiet {
+  border-color: var(--wa-line);
+  background: transparent;
+  color: var(--wa-text);
+}
+
+.btnQuiet:hover {
+  background: var(--wa-hover);
+}
+
+.btnDanger:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.confirm {
+  display: inline-flex;
+  gap: 6px;
+}
+
+/* meter + ring -------------------------------------------------------------- */
+
+.meter {
+  display: block;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--wa-panel-2);
+}
+
+.meter i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--wa-green);
+  transition: width 400ms ease;
+}
+
+.ring {
+  flex: 0 0 auto;
+}
+
+.ringBg {
+  fill: none;
+  stroke: var(--wa-hover);
+  stroke-width: 3;
+}
+
+.ringFg {
+  fill: none;
+  stroke: var(--wa-green);
+  stroke-width: 3;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 400ms ease;
+}
+
+/* toast --------------------------------------------------------------------- */
+
+.toast {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 80;
+  max-width: min(420px, calc(100vw - 40px));
+  padding: 11px 16px;
+  border-radius: 10px;
+  background: #233138;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  color: var(--wa-text);
+  font-size: 0.86rem;
+  line-height: 1.45;
+  animation: rise 180ms ease-out;
+}
+
+.toast[data-tone="error"] {
+  border-left: 3px solid var(--wa-red);
+}
+
+.toast[data-tone="ok"] {
+  border-left: 3px solid var(--wa-green);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation: none;
+  }
+  .meter i,
+  .ringFg,
+  .switch::after {
+    transition: none;
+  }
+}

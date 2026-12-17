@@ -118,6 +118,39 @@
   border-radius: 18px;
 }
 
+/* planned services: visible, but clearly not clickable */
+.soon {
+  margin: 0 10px 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--app-border);
+}
+
+.soon summary {
+  padding: 6px 4px;
+  color: var(--app-muted);
+  cursor: pointer;
+  font-size: 0.74rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.soon ul {
+  display: grid;
+  gap: 2px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.soon li {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 7px 11px;
+  color: var(--app-muted);
+  opacity: 0.55;
+}
+
 .emptyState {
   display: grid;
   min-height: 100%;

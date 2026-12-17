@@ -22,21 +22,36 @@ from aiokafka import AIOKafkaConsumer, AIOKafkaProducer
 from aiokafka.admin import AIOKafkaAdminClient, NewTopic
 from pydantic import ValidationError
 
+from FastAPI_WebAuth.AI_AI_AI_AI_AI_AI.embeddings import generate_embedding_ex
+from FastAPI_WebAuth.AI_AI_AI_AI_AI_AI.memory_engine import facts_from_message
 from FastAPI_WebAuth.AI_AI_AI_AI_AI_AI.prompt_builder import DEFAULT_ASSISTANT_CONFIG, build_messages, build_system_prompt
-from FastAPI_WebAuth.AI_AI_AI_AI_AI_AI.WhatsappAi import generate_reply
-from FastAPI_WebAuth.AI_AI_AI_AI_AI_AI.embeddings import generate_embedding
+from FastAPI_WebAuth.AI_AI_AI_AI_AI_AI.style_learning import (
+    capture_examples,
+    learn_from_event,
+    pick_examples,
+    remember_bot_reply,
+)
+from FastAPI_WebAuth.AI_AI_AI_AI_AI_AI.WhatsappAi import LLMNotConfigured, generate_reply
 from FastAPI_WebAuth.Common_configs import (
     EVENT_MAX_AGE_SECONDS,
     KAFKA_BROKERS,
     KAFKA_TOPIC_INCOMING,
     KAFKA_TOPIC_OUTGOING,
     KAFKA_WORKER_GROUP_ID,
+    MEMORY_EPISODE_TTL_DAYS,
+    MEMORY_EPISODES,
+    MEMORY_TOP_K,
+    STYLE_LEARNING,
 )
 from FastAPI_WebAuth.db.App import (
-    Read_WhatsappConfig,
+    List_StyleExamples,
     Read_ContactConfig,
+    Read_StyleProfile,
+    Read_WhatsappConfig,
     Record_ContactMessage,
-    Save_ChatMemory,
+    Save_MemoryItem,
+    Save_StyleExamples,
+    Save_StyleProfile,
     Search_ChatMemories,
 )
 from FastAPI_WebAuth.db.web_db import get_user_by_email
@@ -44,6 +59,48 @@ from FastAPI_WebAuth.Kafka.events import IncomingEvent, OutgoingEvent
 
 RETRY_BASE_SECONDS = 2
 RETRY_MAX_SECONDS = 30
+
+_warned_no_llm = False
+
+
+def _history_items(event: IncomingEvent) -> list[dict]:
+    """The shape style_learning works with. `by_bot` is True for replies our own assistant sent."""
+    return [
+        {"id": m.message_id, "text": m.text, "from_me": m.from_me, "by_bot": m.bot}
+        for m in event.history
+    ]
+
+
+async def _learn_contact_facts(event: IncomingEvent) -> None:
+    """
+    Semantic memory: keep what the CONTACT said about themselves ("I'm vegetarian", "my birthday is 12 March").
+    Only template-extracted, secret-redacted, injection-screened facts are stored, never raw chat text and never the
+    assistant's own replies. See AI_AI_AI_AI_AI_AI/memory_engine.py and memory_safety.py.
+    """
+    number = event.chat_with_number
+    if not number or not event.message.text:
+        return
+    facts = facts_from_message(
+        event.message.text, episodes=MEMORY_EPISODES, episode_ttl_days=MEMORY_EPISODE_TTL_DAYS
+    )
+    for fact in facts:
+        vec, source = await generate_embedding_ex(fact.text)
+        await Save_MemoryItem(
+            event.email,
+            number,
+            text=fact.text,
+            embedding=vec,
+            embedding_source=source,
+            kind=fact.kind,
+            key=fact.key,
+            importance=fact.importance,
+            pinned=fact.pinned,
+            ttl_days=fact.ttl_days,
+            source="contact",
+            chat_id=event.chat_jid,
+        )
+    if facts:
+        print(f"[worker] memory: kept {len(facts)} item(s) about {number}")
 
 
 async def process_event(event: IncomingEvent) -> OutgoingEvent | None:
@@ -84,53 +141,90 @@ async def process_event(event: IncomingEvent) -> OutgoingEvent | None:
         config = DEFAULT_ASSISTANT_CONFIG
         print(f"[worker] {event.email} has no saved settings; using safe default assistant behavior")
 
-    # Semantic memory retrieval from PgVector using message embedding
-    retrieved_memories = []
-    if event.chat_with_number and event.message.text:
+    number = event.chat_with_number
+    # The per-contact switch is honoured even when the contact's other overrides are turned off.
+    learn_style = bool(
+        STYLE_LEARNING and number and (contact_config is None or contact_config.get("learnStyle", True))
+    )
+    history_items = _history_items(event)
+
+    # Self-learning: how this contact writes, and how the owner answers them. Every message is learned once.
+    style_profile = None
+    style_examples: list[dict] = []
+    if learn_style:
         try:
-            query_emb = await generate_embedding(event.message.text)
+            current_item = {"id": event.message.message_id, "text": event.message.text, "from_me": False, "by_bot": False}
+            style_profile = learn_from_event(await Read_StyleProfile(event.email, number), history_items, current_item)
+            await Save_StyleProfile(event.email, number, style_profile)
+
+            captured = capture_examples(history_items, style_profile.get("bot_hashes"))
+            if captured:
+                await Save_StyleExamples(event.email, number, captured, source="auto")
+            style_examples = pick_examples(await List_StyleExamples(event.email, number), event.message.text)
+        except Exception as e:
+            print(f"[worker] style learning error: {e}")
+
+    # Semantic memory retrieval: meaning + keywords + importance + recency, pinned core facts always included
+    retrieved_memories = []
+    if number and event.message.text:
+        try:
+            query_vec, query_source = await generate_embedding_ex(event.message.text)
             retrieved_memories = await Search_ChatMemories(
-                email=event.email,
-                whatsapp_number=event.chat_with_number,
-                query_embedding=query_emb,
-                limit=4,
+                event.email,
+                number,
+                query_vec,
+                limit=MEMORY_TOP_K,
+                query_text=event.message.text,
+                embedding_source=query_source,
+                touch=True,
             )
         except Exception as e:
-            print(f"[worker] pgvector memory search error: {e}")
+            print(f"[worker] memory search error: {e}")
 
     system_prompt = build_system_prompt(
         config,
         contact_name=event.contact_name,
-        contact_number=event.chat_with_number,
+        contact_number=number,
         owner_number=event.whatsapp_number,
         contact_config=contact_config,
         retrieved_memories=retrieved_memories,
+        style_profile=style_profile,
+        style_examples=style_examples,
     )
     history = [{"text": m.text, "from_me": m.from_me} for m in event.history]
     current = {"text": event.message.text, "from_me": False}
     messages = build_messages(system_prompt, history, current)
 
-    reply = await generate_reply(messages)
+    global _warned_no_llm
+    reply = None
+    llm_missing = False
+    try:
+        reply = await generate_reply(messages)
+    except LLMNotConfigured as e:
+        # Not an outage: nothing to retry. Say it once, loudly, and keep the partition moving.
+        llm_missing = True
+        if not _warned_no_llm:
+            print(f"[worker] {e}")
+            _warned_no_llm = True
+        print(f"[worker] skip {event.event_id}: no LLM configured (the contact's message is still remembered)")
+
+    # Remember what the contact told us about themselves, even if no reply could be written.
+    try:
+        await _learn_contact_facts(event)
+    except Exception as e:
+        print(f"[worker] memory save error: {e}")
+
     if not reply:
-        print(f"[worker] skip {event.event_id}: the LLM returned an empty reply")
+        if not llm_missing:
+            print(f"[worker] skip {event.event_id}: the LLM returned an empty reply")
         return None
 
-    # Save interaction into PgVector memory for persistent semantic recall
-    if event.chat_with_number and reply:
+    # Note our own reply so it is never mistaken for the owner's voice when the bridge re-sends history later
+    if learn_style and style_profile is not None:
         try:
-            turn_text = f"Contact: {event.message.text} | Assistant: {reply}"
-            turn_emb = await generate_embedding(turn_text)
-            await Save_ChatMemory(
-                email=event.email,
-                whatsapp_number=event.chat_with_number,
-                embedding=turn_emb,
-                sender_text=event.message.text,
-                contact_text=reply,
-                memory_text=turn_text,
-                chatId=event.chat_jid,
-            )
+            await Save_StyleProfile(event.email, number, remember_bot_reply(style_profile, reply))
         except Exception as e:
-            print(f"[worker] pgvector memory save error: {e}")
+            print(f"[worker] style profile save error: {e}")
 
     return OutgoingEvent(
         event_id=str(uuid.uuid4()),

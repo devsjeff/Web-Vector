@@ -12,6 +12,7 @@ export interface WireMessage {
   fromMe: boolean;
   text: string;
   timestamp: number; // unix seconds
+  bot?: boolean; // true = our assistant sent it (not the account owner typing)
 }
 
 export interface IncomingEvent {

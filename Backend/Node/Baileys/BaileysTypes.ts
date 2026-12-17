@@ -29,6 +29,7 @@ export interface ChatMessage {
   fromMe: boolean; // true = you (or the bot) sent it, false = the other person sent it
   text: string;
   timestamp: number; // unix seconds
+  bot?: boolean; // true = OUR assistant sent it (fromMe is true too); lets the worker tell it apart from you typing
 }
 
 // Everything we remember about ONE chat (one contact) while the server is running.

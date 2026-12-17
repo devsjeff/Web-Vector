@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, EmailStr, Field, StringConstraints, model_validator
 
@@ -50,11 +50,18 @@ class Configs_type(BaseModel):
     task: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=3000)]
 
 
+Relationship = Literal["auto", "boss", "family", "love", "friend", "respect", "normal"]
+
+
 class ContactConfigType(BaseModel):
     whatsappNumber: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=50)]
     contactName: Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)] = ""
     enabled: bool = True
-    toneStyle: Annotated[str, StringConstraints(strip_whitespace=True, max_length=50)] = "sarcastic"
+    # "auto" = pick from the relationship, the language and what was learned; or any tone id from GET /App/tones.
+    toneStyle: Annotated[str, StringConstraints(strip_whitespace=True, max_length=50)] = "auto"
+    relationship: Relationship = "auto"  # the owner's explicit choice beats the guess from the saved name
+    learnStyle: bool = True  # learn how this contact writes (turn off = nothing is learned or used for them)
+    indianStyle: Literal["auto", "on", "off"] = "auto"
     language: FieldState | None = None
     roleIdentity: FieldState | None = None
     memoryContext: FieldState | None = None
@@ -66,7 +73,32 @@ class ContactConfigType(BaseModel):
 
 class MemoryCreateType(BaseModel):
     whatsappNumber: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=50)]
-    memoryText: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
+    memoryText: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+    pinned: bool = False
+
+
+class MemoryUpdateType(BaseModel):
+    pinned: bool | None = None
+    memoryText: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)] | None = None
+
+
+class StyleExampleType(BaseModel):
+    """'When they say X, I reply Y' - teaches the assistant your voice for one contact."""
+
+    whatsappNumber: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=50)]
+    contactSays: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)]
+    youReply: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)]
+
+
+class PreviewReplyType(BaseModel):
+    """Try a tone before saving it: everything except `message` is optional and overrides the saved settings for this preview only."""
+
+    message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+    whatsappNumber: Annotated[str, StringConstraints(strip_whitespace=True, max_length=50)] = ""
+    contactName: Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)] = ""
+    toneStyle: Annotated[str, StringConstraints(strip_whitespace=True, max_length=50)] | None = None
+    relationship: Relationship | None = None
+    indianStyle: Literal["auto", "on", "off"] | None = None
 
 
 class ContactNameSyncType(BaseModel):

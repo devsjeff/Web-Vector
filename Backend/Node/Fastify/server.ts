@@ -5,7 +5,8 @@
 //   2. Kafka bridge (send WhatsApp messages to Python, get the AI reply back)
 //   3. Restore saved WhatsApp sessions (users stay linked after a restart)
 //
-// Run from the project root:   npm start        (or  npm run dev  to restart on file changes)
+// Run only this service from the project root:   npm run start:node   (or  npm run dev  to restart on file changes)
+// To start the WHOLE project (dashboard, API, worker, this service and the databases):   npm start
 // ============================================================================
 
 import Fastify from "fastify";

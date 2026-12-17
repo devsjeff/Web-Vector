@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import styles from "./ConfigCard.module.css";
+import { API_URL as BACKEND_URL } from "../../../../../lib/api";
 
 export interface FieldState {
   mode: string;
@@ -56,14 +57,22 @@ interface ConfigFieldProps {
 /* Constants                                                           */
 /* ------------------------------------------------------------------ */
 
-const API_URL = "http://localhost:8000/App/whatsapp_config";
+const API_URL = `${BACKEND_URL}/App/whatsapp_config`;
 const REQUEST_TIMEOUT_MS = 15_000;
 
 const LANGUAGE_OPTIONS: Option[] = [
+  { value: "as_per_sender", label: "Same as the sender (recommended)" },
   { value: "english", label: "English" },
-  { value: "hinglish", label: "Hinglish" },
-  { value: "hindi", label: "Hindi" },
-  { value: "as_per_sender", label: "As per sender (flexible)" },
+  { value: "hinglish", label: "Hinglish (Hindi in English letters)" },
+  { value: "hindi", label: "Hindi (हिन्दी)" },
+  { value: "marathi", label: "Marathi (मराठी)" },
+  { value: "gujarati", label: "Gujarati (ગુજરાતી)" },
+  { value: "punjabi", label: "Punjabi (ਪੰਜਾਬੀ)" },
+  { value: "bengali", label: "Bengali (বাংলা)" },
+  { value: "tamil", label: "Tamil (தமிழ்)" },
+  { value: "telugu", label: "Telugu (తెలుగు)" },
+  { value: "kannada", label: "Kannada (ಕನ್ನಡ)" },
+  { value: "malayalam", label: "Malayalam (മലയാളം)" },
   { value: "custom", label: "Custom..." },
 ];
 
@@ -84,18 +93,25 @@ const RULES_OPTIONS: Option[] = [
   { value: "custom", label: "Custom..." },
 ];
 
+// Tone ids match GET /App/tones on the backend (prompt_builder.TONE_CATALOG). Per-chat tones are picked in Chats.
 const STYLE_OPTIONS: Option[] = [
-  { value: "default", label: "Clear & Polite (Default)" },
-  { value: "friendly", label: "Warm & Friendly (Supportive)" },
-  { value: "sarcastic", label: "Sarcastic & Witty Banter (Playful sarcasm)" },
-  { value: "roast", label: "Playful Roast & Teasing (Good friends vibe)" },
-  { value: "witty", label: "Witty & Smart Wordplay" },
-  { value: "boss", label: "Executive & Respectful (Boss Mode)" },
-  { value: "love", label: "Affectionate & Sweet (Love Mode)" },
-  { value: "neutral", label: "Neutral & Concise" },
-  { value: "cool", label: "Cool & Casual" },
-  { value: "formal", label: "Formal & Corporate" },
-  { value: "custom", label: "Custom Tone & Rules..." },
+  { value: "default", label: "💬 Clear & polite (default)" },
+  { value: "friendly", label: "🤝 Warm & friendly" },
+  { value: "cool", label: "😎 Cool & casual" },
+  { value: "neutral", label: "⚪ Neutral & concise" },
+  { value: "formal", label: "💼 Formal & corporate" },
+  { value: "boss", label: "👔 Boss / senior" },
+  { value: "love", label: "❤️ Loved one" },
+  { value: "witty", label: "⚡ Witty" },
+  { value: "sarcastic", label: "🎭 Sarcastic" },
+  { value: "roast", label: "🔥 Playful roast" },
+  { value: "desi_friend", label: "🧿 Desi dost (yaar-style Hinglish)" },
+  { value: "desi_roast", label: "🌶️ Desi roast (cricket, chai, filmy)" },
+  { value: "respectful_desi", label: "🙏 Respectful (ji / sir)" },
+  { value: "family", label: "🏠 Family (mummy / papa)" },
+  { value: "business_desi", label: "🪔 Business (Namaste)" },
+  { value: "shayari", label: "🌹 Shayari (romantic)" },
+  { value: "custom", label: "Custom tone & rules..." },
 ];
 
 const STYLE_DESCRIPTIONS: Record<string, string> = {
@@ -109,6 +125,12 @@ const STYLE_DESCRIPTIONS: Record<string, string> = {
   neutral: "Corporate neutral, factual, zero slang or emojis.",
   cool: "Casual, relaxed, short confident sentences.",
   formal: "Polite, structured, formal corporate business decorum.",
+  desi_friend: "Yaar-style Hinglish, short and warm, like texting a close friend in India.",
+  desi_roast: "Cricket, chai and filmy teasing with a warm save at the end.",
+  respectful_desi: "Namaste, ji and aap: humble and polite, never casual.",
+  family: "Caring and respectful to elders, warm with siblings, never sarcastic.",
+  business_desi: "Warm customer service with clear next steps. Good for shops and clinics.",
+  shayari: "Sweet and poetic, with an occasional couplet.",
 };
 
 const emptyField = (mode: string): FieldState => ({ mode, customText: "" });

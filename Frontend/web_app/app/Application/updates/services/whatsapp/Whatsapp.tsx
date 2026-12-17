@@ -1,72 +1,49 @@
 "use client";
 
-import style from "./Whatsapp.module.css";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
+import style from "./Whatsapp.module.css";
 import ConfigCard from "./Settings/settings";
 import ContactManager from "./Contacts/ContactManager";
 import VectorMemoryExplorer from "./Memory/VectorMemoryExplorer";
-
-
-const API = "http://localhost:3001";
-const CONFIG_API = "http://localhost:8000/App/whatsapp_config";
+import { errorText, node, prettyNumber, py } from "../../../../lib/api";
+import type { Health } from "../../../../lib/types";
+import { IconBrain, IconChat, IconLink, IconLogout, IconShield, IconSliders, IconSpark, IconWarn } from "../../../../lib/icons";
 
 const POLL_QR = 2_000;
 const POLL_IDLE = 5_000;
 const POLL_CONNECTED = 30_000;
 const POLL_HIDDEN = 60_000;
 const QR_TTL = 16_000;
+const HEALTH_EVERY = 30_000;
 
-type SessionState =
-  | "checking"
-  | "not_started"
-  | "connecting"
-  | "qr"
-  | "open"
-  | "closed";
-
+type SessionState = "checking" | "not_started" | "connecting" | "qr" | "open" | "closed";
 type StatusData = { state?: string; whatsappNumber?: string | null };
-type AssistantSetup = "checking" | "defaults" | "ready" | "unavailable";
+type Tab = "chats" | "memory" | "assistant";
+type GlobalConfig = {
+  language?: { mode: string; customText?: string };
+  roleIdentity?: { mode: string; customText?: string };
+  responseStyle?: { mode: string; customText?: string };
+  task?: string;
+};
 
 const STATUS_LABELS: Record<SessionState, string> = {
-  checking: "Checking",
-  not_started: "Not connected",
-  connecting: "Connecting",
-  qr: "Scan QR code",
+  checking: "Checking…",
+  not_started: "Not linked",
+  connecting: "Connecting…",
+  qr: "Waiting for scan",
   open: "Connected",
   closed: "Disconnected",
 };
 
-const KNOWN_STATES: readonly SessionState[] = [
-  "not_started",
-  "connecting",
-  "qr",
-  "open",
-  "closed",
-];
+const KNOWN_STATES: readonly SessionState[] = ["not_started", "connecting", "qr", "open", "closed"];
 
 function normalizeState(raw: string | undefined): SessionState {
-  return KNOWN_STATES.includes(raw as SessionState)
-    ? (raw as SessionState)
-    : "closed";
+  return KNOWN_STATES.includes(raw as SessionState) ? (raw as SessionState) : "closed";
 }
 
-function friendlyError(err: unknown, fallback: string): string {
-  if (err instanceof TypeError && /network|fetch/i.test(err.message)) {
-    return "Cannot reach the server.";
-  }
-  if (err instanceof Error && err.message) return err.message;
-  return fallback;
-}
-
-async function readErrorMessage(res: Response, fallback: string) {
-  const body = await res.json().catch(() => null);
-  return body?.message ?? fallback;
-}
-
-function StatusDot({ state }: { state: SessionState }) {
-  return <span className={`${style.dot} ${style[`dot_${state}`]}`} />;
-}
+const label = (f?: { mode: string; customText?: string }) =>
+  f ? (f.mode === "custom" ? (f.customText || "Custom").slice(0, 60) : f.mode.replace(/_/g, " ")) : "default";
 
 export default function Whatsapp() {
   const [status, setStatus] = useState<SessionState>("checking");
@@ -76,10 +53,10 @@ export default function Whatsapp() {
   const [loggingOut, setLoggingOut] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [connectionError, setConnectionError] = useState<string | null>(null);
-  const [settingscard, setstngcard] = useState(false);
-  const [assistantSetup, setAssistantSetup] = useState<AssistantSetup>("checking");
-  const [workspaceTab, setWorkspaceTab] = useState<"channel" | "contacts" | "memory">("channel");
-
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [tab, setTab] = useState<Tab>("chats");
+  const [health, setHealth] = useState<Health | null>(null);
+  const [globalConfig, setGlobalConfig] = useState<GlobalConfig | null | undefined>(undefined);
 
   const forceRefreshRef = useRef<() => void>(() => {});
   const qrRef = useRef<string | null>(null);
@@ -88,43 +65,43 @@ export default function Whatsapp() {
     qrRef.current = qr;
   }, [qr]);
 
+  // The settings dialog locks page scroll while it is open.
   useEffect(() => {
-    if (!settingscard) return;
+    if (!settingsOpen) return;
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setSettingsOpen(false);
+    window.addEventListener("keydown", onKey);
     return () => {
       document.body.style.overflow = previous;
+      window.removeEventListener("keydown", onKey);
     };
-  }, [settingscard]);
+  }, [settingsOpen]);
 
-  useEffect(() => {
-    let cancelled = false;
-
-    fetch(CONFIG_API, { credentials: "include" })
-      .then((response) => {
-        if (!response.ok) throw new Error(`Configuration check failed (${response.status})`);
-        return response.json();
-      })
-      .then((data) => {
-        if (cancelled) return;
-        setAssistantSetup(data?.configured && data.config ? "ready" : "defaults");
-      })
-      .catch(() => {
-        if (!cancelled) setAssistantSetup("unavailable");
-      });
-
-    return () => {
-      cancelled = true;
-    };
+  const loadConfig = useCallback(() => {
+    py.get<{ configured: boolean; config: GlobalConfig | null }>("/App/whatsapp_config")
+      .then((d) => setGlobalConfig(d.configured ? d.config : null))
+      .catch(() => setGlobalConfig(undefined));
   }, []);
 
-  const fetchStatus = useCallback(async (): Promise<StatusData> => {
-    const res = await fetch(`${API}/whatsapp/status`, {
-      credentials: "include",
-    });
-    if (res.status === 401) throw new Error("You are logged out. Please sign in again.");
-    if (!res.ok) throw new Error(`Status check failed (${res.status})`);
-    return res.json();
+  useEffect(() => {
+    loadConfig();
+  }, [loadConfig]);
+
+  // Is the backend healthy? The most common first-run problem is a missing LLM key, so it is shown up front.
+  useEffect(() => {
+    let alive = true;
+    const check = () =>
+      py
+        .get<Health>("/health")
+        .then((h) => alive && setHealth(h))
+        .catch(() => alive && setHealth(null));
+    void check();
+    const id = setInterval(check, HEALTH_EVERY);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
   }, []);
 
   const fetchQr = useCallback(async (silent = false) => {
@@ -132,20 +109,8 @@ export default function Whatsapp() {
       setQrBusy(true);
       setActionError(null);
     }
-
     try {
-      const res = await fetch(`${API}/whatsapp/qr`, {
-        credentials: "include",
-      });
-
-      if (!res.ok) {
-        throw new Error(
-          await readErrorMessage(res, `QR request failed (${res.status})`),
-        );
-      }
-
-      const data = await res.json();
-
+      const data = await node.get<{ status?: string; qr?: string; message?: string }>("/whatsapp/qr");
       if (data?.status === "qr" && data.qr) {
         setQr(data.qr);
       } else {
@@ -153,10 +118,7 @@ export default function Whatsapp() {
         if (!silent && data?.message) setActionError(data.message);
       }
     } catch (err) {
-      console.error("Failed to get QR:", err);
-      if (!silent || !qrRef.current) {
-        setActionError(friendlyError(err, "Could not load the QR code"));
-      }
+      if (!silent || !qrRef.current) setActionError(errorText(err, "Could not load the QR code"));
     } finally {
       if (!silent) setQrBusy(false);
     }
@@ -165,31 +127,20 @@ export default function Whatsapp() {
   const handleLogout = useCallback(async () => {
     setLoggingOut(true);
     setActionError(null);
-
     try {
-      const res = await fetch(`${API}/whatsapp/logout`, {
-        method: "DELETE",
-        credentials: "include",
-      });
-
-      if (!res.ok) {
-        throw new Error(
-          await readErrorMessage(res, `Logout failed (${res.status})`),
-        );
-      }
-
+      await node.del("/whatsapp/logout");
       setQr(null);
       setWhatsappNumber(null);
       setStatus("not_started");
       forceRefreshRef.current();
     } catch (err) {
-      console.error("Failed to log out:", err);
-      setActionError(friendlyError(err, "Could not log out"));
+      setActionError(errorText(err, "Could not log out"));
     } finally {
       setLoggingOut(false);
     }
   }, []);
 
+  // Poll the session: fast while a QR is on screen, slow once connected, slower still when the tab is hidden.
   useEffect(() => {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -202,9 +153,8 @@ export default function Whatsapp() {
 
     const run = async () => {
       try {
-        const data = await fetchStatus();
+        const data = await node.get<StatusData>("/whatsapp/status");
         if (cancelled) return;
-
         lastState = normalizeState(data.state);
         setStatus(lastState);
         setWhatsappNumber(data.whatsappNumber ?? null);
@@ -215,20 +165,10 @@ export default function Whatsapp() {
         }
       } catch (err) {
         if (cancelled) return;
-        setConnectionError(
-          friendlyError(err, "Lost connection to the server."),
-        );
+        setConnectionError(errorText(err, "Lost connection to the WhatsApp service."));
       }
-
       if (cancelled) return;
-
-      const base =
-        lastState === "open"
-          ? POLL_CONNECTED
-          : lastState === "qr"
-            ? POLL_QR
-            : POLL_IDLE;
-
+      const base = lastState === "open" ? POLL_CONNECTED : lastState === "qr" ? POLL_QR : POLL_IDLE;
       schedule(document.hidden ? Math.max(base, POLL_HIDDEN) : base);
     };
 
@@ -236,7 +176,6 @@ export default function Whatsapp() {
       if (timer) clearTimeout(timer);
       void run();
     };
-
     const onVisibility = () => {
       if (!document.hidden) {
         if (timer) clearTimeout(timer);
@@ -246,28 +185,23 @@ export default function Whatsapp() {
 
     void run();
     document.addEventListener("visibilitychange", onVisibility);
-
     return () => {
       cancelled = true;
       if (timer) clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [fetchStatus]);
+  }, []);
 
+  // While waiting for a scan, keep the QR fresh (WhatsApp rotates it about every 20 s).
   useEffect(() => {
     if (status !== "qr") return;
-
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
-
     const tick = async () => {
       await fetchQr(true);
-      if (cancelled) return;
-      timer = setTimeout(tick, QR_TTL);
+      if (!cancelled) timer = setTimeout(tick, QR_TTL);
     };
-
     void tick();
-
     return () => {
       cancelled = true;
       if (timer) clearTimeout(timer);
@@ -277,314 +211,229 @@ export default function Whatsapp() {
   const isConnected = status === "open";
   const canConnect = status === "not_started" || status === "closed";
   const canCancel = status === "connecting" || status === "qr";
-  const statusLabel = STATUS_LABELS[status];
-  // Once connected there is nothing to scan: never show the QR card (and never keep an old QR around).
-  const showQrCard = !isConnected && (Boolean(qr) || status === "qr");
+  const showLinkPanel = !isConnected && status !== "checking";
+  const error = connectionError || actionError;
 
   return (
-    <section className={style.container}>
-      <div className={style.topGlow} />
-
-      <header className={style.header}>
-        <div className={style.heading}>
-          <div className={style.iconBox} aria-hidden="true">
-            <span>◔</span>
-          </div>
-          <div>
-            <div className={style.eyebrow}>CHANNEL</div>
-            <h1 className={style.title}>WhatsApp</h1>
-            <p className={style.description}>
-              Connect your WhatsApp account and control how your assistant
-              communicates with customers.
-            </p>
+    <section className={style.root}>
+      {/* ---------------------------------------------------------- connection bar */}
+      <header className={style.bar}>
+        <div className={style.brand}>
+          <span className={style.brandMark} aria-hidden="true">
+            <IconChat />
+          </span>
+          <div className={style.brandText}>
+            <strong>WhatsApp</strong>
+            <span className={style.statusLine}>
+              <i className={`${style.dot} ${style[`dot_${status}`]}`} />
+              {STATUS_LABELS[status]}
+              {isConnected && whatsappNumber ? ` · ${prettyNumber(whatsappNumber)}` : ""}
+            </span>
           </div>
         </div>
 
-        <div className={style.headerActions}>
-          <div className={style.statusPill}>
-            <StatusDot state={status} />
-            <span>{statusLabel}</span>
-          </div>
-
-          {isConnected && whatsappNumber && (
-            <span className={style.numberPill}>{whatsappNumber}</span>
-          )}
-
-          {canConnect && (
-            <button
-              type="button"
-              className={`${style.button} ${style.buttonPrimary}`}
-              onClick={() => void fetchQr(false)}
-              disabled={qrBusy}
-            >
-              <span>{qrBusy ? "Starting…" : "Connect WhatsApp"}</span>
-              {!qrBusy && <span className={style.buttonArrow}>↗</span>}
-            </button>
-          )}
-
-          {status === "qr" && (
-            <button
-              type="button"
-              className={`${style.button} ${style.buttonPrimary}`}
-              onClick={() => void fetchQr(false)}
-              disabled={qrBusy}
-            >
-              {qrBusy ? "Refreshing…" : "Refresh QR"}
-            </button>
-          )}
-
+        <div className={style.barActions}>
+          <button type="button" className={style.btnGhost} onClick={() => setSettingsOpen(true)}>
+            <IconSliders /> <span>Assistant settings</span>
+          </button>
           {(isConnected || canCancel) && (
-            <button
-              type="button"
-              className={`${style.button} ${style.buttonDanger}`}
-              onClick={() => void handleLogout()}
-              disabled={loggingOut}
-            >
-              {loggingOut
-                ? isConnected
-                  ? "Logging out…"
-                  : "Cancelling…"
-                : isConnected
-                  ? "Logout"
-                  : "Cancel"}
+            <button type="button" className={style.btnGhostDanger} onClick={() => void handleLogout()} disabled={loggingOut}>
+              <IconLogout /> <span>{loggingOut ? "Working…" : isConnected ? "Log out" : "Cancel"}</span>
             </button>
           )}
         </div>
       </header>
 
-      {(connectionError || actionError) && (
-        <div className={style.alert} role="alert">
-          <span className={style.alertIcon}>!</span>
-          <span>{connectionError || actionError}</span>
+      {error && (
+        <div className={style.notice} data-tone="danger" role="alert">
+          <IconWarn />
+          <span>{error}</span>
         </div>
       )}
 
-      {/* Workspace Tabs */}
-      <div className={style.navTabs} role="tablist">
-        <button
-          type="button"
-          className={`${style.navTab} ${workspaceTab === "channel" ? style.navTabActive : ""}`}
-          onClick={() => setWorkspaceTab("channel")}
-        >
-          <span>📡</span>
-          <span>WhatsApp Channel & Pairing</span>
-        </button>
-
-        <button
-          type="button"
-          className={`${style.navTab} ${workspaceTab === "contacts" ? style.navTabActive : ""}`}
-          onClick={() => setWorkspaceTab("contacts")}
-        >
-          <span>📱</span>
-          <span>Contacts & Chat Personas</span>
-        </button>
-
-        <button
-          type="button"
-          className={`${style.navTab} ${workspaceTab === "memory" ? style.navTabActive : ""}`}
-          onClick={() => setWorkspaceTab("memory")}
-        >
-          <span>🧠</span>
-          <span>PgVector Memory Bank</span>
-        </button>
-      </div>
-
-      {workspaceTab === "channel" && (
-        <>
-          {showQrCard ? (
-            <section className={style.connectPanel}>
-              <div className={style.qrSide}>
-                <div className={style.qrFrame}>
-                  {qr ? (
-                    <QRCodeSVG
-                      value={qr}
-                      size={270}
-                      level="M"
-                      marginSize={3}
-                      bgColor="transparent"
-                      fgColor="currentColor"
-                    />
-                  ) : (
-                    <div className={style.qrLoading}>
-                      <span className={style.spinner} />
-                      <span>Preparing QR…</span>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <div className={style.connectCopy}>
-                <span className={style.sectionKicker}>SECURE CONNECTION</span>
-                <h2>Link your WhatsApp</h2>
-                <p>
-                  Open WhatsApp on your phone, go to <strong>Linked devices</strong>
-                  , then scan this QR code.
-                </p>
-
-                <div className={style.steps}>
-                  <div className={style.step}>
-                    <span>01</span>
-                    <p>Open WhatsApp on your phone.</p>
-                  </div>
-                  <div className={style.step}>
-                    <span>02</span>
-                    <p>Choose Linked devices → Link a device.</p>
-                  </div>
-                  <div className={style.step}>
-                    <span>03</span>
-                    <p>Scan the QR shown here.</p>
-                  </div>
-                </div>
-              </div>
-            </section>
-          ) : (
-            <section className={style.heroCard}>
-              <div>
-                <span className={style.sectionKicker}>WHATSAPP CHANNEL</span>
-                <h2>
-                  {!isConnected
-                    ? "Ready to connect."
-                    : assistantSetup === "ready"
-                      ? "Your assistant is live."
-                      : assistantSetup === "defaults"
-                        ? "Your assistant is live with default settings."
-                        : assistantSetup === "checking"
-                          ? "Checking assistant setup."
-                          : "WhatsApp is connected."}
-                </h2>
-                <p>
-                  {!isConnected
-                    ? "Connect a WhatsApp account to start using your assistant."
-                    : assistantSetup === "ready"
-                      ? "Your WhatsApp session is active and ready to reply to messages."
-                      : assistantSetup === "defaults"
-                        ? "Replies use a cautious default behavior until you customize the assistant."
-                        : assistantSetup === "unavailable"
-                          ? "WhatsApp is linked, but assistant setup could not be checked. Open settings to verify it."
-                          : "WhatsApp is linked. Checking whether assistant behavior has been saved."}
-                </p>
-                {isConnected && (assistantSetup === "defaults" || assistantSetup === "unavailable") && (
-                  <button
-                    type="button"
-                    className={`${style.button} ${style.buttonPrimary} ${style.setupButton}`}
-                    onClick={() => setstngcard(true)}
-                  >
-                    Customize assistant
-                  </button>
-                )}
-              </div>
-
-              <div className={`${style.bigStatus} ${isConnected ? style.bigStatusLive : ""}`}>
-                <StatusDot state={status} />
-                <div>
-                  <strong>{isConnected ? "Live" : statusLabel}</strong>
-                  <span>{whatsappNumber || "No account linked"}</span>
-                </div>
-              </div>
-            </section>
-          )}
-
-          <div className={style.sectionHeader}>
-            <div>
-              <span className={style.sectionKicker}>WORKSPACE</span>
-              <h2>Manage your assistant</h2>
-            </div>
-            <span className={style.sectionHint}>3 controls available</span>
-          </div>
-
-          <div className={style.grid}>
-            <button
-              type="button"
-              className={`${style.card} ${style.cardInteractive}`}
-              onClick={() => setstngcard(true)}
-            >
-              <div className={`${style.cardIcon} ${style.cardIconAccent}`}>✦</div>
-              <div className={style.cardContent}>
-                <div className={style.cardTop}>
-                  <span className={style.cardLabel}>GLOBAL AUTOMATION</span>
-                  <span className={style.cardChevron}>↗</span>
-                </div>
-                <h3>Global Assistant Behavior</h3>
-                <p>
-                  Default language, role, memory instructions, safety rules, response style,
-                  and baseline task when no contact-specific override is active.
-                </p>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              className={`${style.card} ${style.cardInteractive}`}
-              onClick={() => setWorkspaceTab("contacts")}
-            >
-              <div className={style.cardIcon}>📱</div>
-              <div className={style.cardContent}>
-                <div className={style.cardTop}>
-                  <span className={style.cardLabel}>PER-CONTACT PERSONAS</span>
-                  <span className={style.cardChevron}>↗</span>
-                </div>
-                <h3>Custom Sarcastic & Chat Personas</h3>
-                <p>
-                  Search phone numbers, view chat volume statistics, and assign unique sarcasm, roast, or friendly tones per contact.
-                </p>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              className={`${style.card} ${style.cardInteractive}`}
-              onClick={() => setWorkspaceTab("memory")}
-            >
-              <div className={style.cardIcon}>🧠</div>
-              <div className={style.cardContent}>
-                <div className={style.cardTop}>
-                  <span className={style.cardLabel}>PGVECTOR MEMORY</span>
-                  <span className={style.cardChevron}>↗</span>
-                </div>
-                <h3>Semantic Memory Explorer</h3>
-                <p>
-                  Inspect and search 768-dimensional vector memories stored in Postgres with cosine distance recall.
-                </p>
-              </div>
-            </button>
-          </div>
-
-          <div className={style.footerNote}>
-            <span className={style.footerDot} />
-            <span>Session status updates automatically</span>
-          </div>
-        </>
+      {health && !health.database && (
+        <div className={style.notice} data-tone="danger" role="alert">
+          <IconWarn />
+          <span>
+            The database is not reachable, so settings, contacts and memory will not load. Start it with <code>docker compose up -d</code> (or run{" "}
+            <code>npm start</code>, which does it for you).
+          </span>
+        </div>
+      )}
+      {health && health.database && !health.llm && (
+        <div className={style.notice} data-tone="warn">
+          <IconWarn />
+          <span>
+            No <code>LLM_API_KEY</code> is set in <code>Backend/.env</code>. Messages are received and remembered, but no replies are sent until you add a key
+            (a free one works: openrouter.ai/keys). Then restart with <code>npm start</code>.
+          </span>
+        </div>
       )}
 
-      {workspaceTab === "contacts" && <ContactManager />}
+      {/* ---------------------------------------------------------- link a device */}
+      {showLinkPanel && (
+        <section className={style.link}>
+          <div className={style.linkCopy}>
+            <h2>Link your WhatsApp</h2>
+            <p>The assistant replies from your own number, the same way WhatsApp Web does. Nothing is installed on your phone.</p>
+            <ol className={style.steps}>
+              <li>Open WhatsApp on your phone</li>
+              <li>
+                Tap <b>Linked devices</b> → <b>Link a device</b>
+              </li>
+              <li>Point your phone at the QR code</li>
+            </ol>
+            <div className={style.linkActions}>
+              {(canConnect || status === "qr") && (
+                <button type="button" className={style.btnPrimary} onClick={() => void fetchQr(false)} disabled={qrBusy}>
+                  <IconLink /> {qrBusy ? "Starting…" : status === "qr" ? "Refresh QR" : "Show QR code"}
+                </button>
+              )}
+              <span className={style.fine}>
+                <IconShield /> Your chats stay on your own server.
+              </span>
+            </div>
+          </div>
 
-      {workspaceTab === "memory" && <VectorMemoryExplorer />}
+          <div className={style.qrTile} aria-live="polite">
+            {qr ? (
+              <QRCodeSVG value={qr} size={236} level="M" marginSize={1} bgColor="#ffffff" fgColor="#111b21" />
+            ) : status === "qr" || qrBusy || status === "connecting" ? (
+              <div className={style.qrWait}>
+                <span className={style.spinner} />
+                <span>Preparing QR…</span>
+              </div>
+            ) : (
+              <div className={style.qrWait}>
+                <IconLink className={style.qrIdle} />
+                <span>Press “Show QR code”</span>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
 
+      {/* ---------------------------------------------------------- tabs */}
+      <nav className={style.tabs} role="tablist" aria-label="WhatsApp workspace">
+        {(
+          [
+            ["chats", "Chats", <IconChat key="c" />],
+            ["memory", "Memory", <IconBrain key="m" />],
+            ["assistant", "Assistant", <IconSpark key="a" />],
+          ] as const
+        ).map(([id, text, icon]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            className={`${style.tab} ${tab === id ? style.tabActive : ""}`}
+            onClick={() => setTab(id)}
+          >
+            {icon}
+            <span>{text}</span>
+          </button>
+        ))}
+      </nav>
 
-      {settingscard && (
+      <div className={style.panel}>
+        {tab === "chats" && <ContactManager />}
+        {tab === "memory" && <VectorMemoryExplorer />}
+        {tab === "assistant" && (
+          <AssistantPanel config={globalConfig} health={health} isConnected={isConnected} onEdit={() => setSettingsOpen(true)} />
+        )}
+      </div>
+
+      {settingsOpen && (
         <div
-          className={style.modalBackdrop}
+          className={style.backdrop}
           role="presentation"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setstngcard(false);
+            if (event.target === event.currentTarget) setSettingsOpen(false);
           }}
         >
-          <div
-            className={style.modal}
-            role="dialog"
-            aria-modal="true"
-            aria-label="Automation settings"
-          >
+          <div className={style.modal} role="dialog" aria-modal="true" aria-label="Assistant settings">
             <ConfigCard
               onUpdate={() => {
-                setAssistantSetup("ready");
-                setstngcard(false);
+                loadConfig();
+                setSettingsOpen(false);
               }}
-              onClose={() => setstngcard(false)}
+              onClose={() => setSettingsOpen(false)}
             />
           </div>
         </div>
       )}
     </section>
+  );
+}
+
+// ---------------------------------------------------------------- Assistant tab
+
+function AssistantPanel({
+  config,
+  health,
+  isConnected,
+  onEdit,
+}: {
+  config: GlobalConfig | null | undefined;
+  health: Health | null;
+  isConnected: boolean;
+  onEdit: () => void;
+}) {
+  const engine = health?.embeddings;
+  return (
+    <div className={style.assistant}>
+      <article className={style.card}>
+        <header>
+          <h3>Default behaviour</h3>
+          <button type="button" className={style.btnGhost} onClick={onEdit}>
+            <IconSliders /> <span>Edit</span>
+          </button>
+        </header>
+        {config === undefined ? (
+          <p className={style.muted}>Could not load the saved settings.</p>
+        ) : config === null ? (
+          <p className={style.muted}>
+            Nothing saved yet, so the assistant uses a careful default: friendly, short, never inventing facts. Open <b>Edit</b> to set your language, role and style.
+          </p>
+        ) : (
+          <dl className={style.facts}>
+            <div><dt>Language</dt><dd>{label(config.language)}</dd></div>
+            <div><dt>Role</dt><dd>{label(config.roleIdentity)}</dd></div>
+            <div><dt>Style</dt><dd>{label(config.responseStyle)}</dd></div>
+            <div className={style.factWide}><dt>Main task</dt><dd>{config.task || "—"}</dd></div>
+          </dl>
+        )}
+        <p className={style.note}>
+          Applies to every chat unless you customise a contact under <b>Chats</b>.
+        </p>
+      </article>
+
+      <article className={style.card}>
+        <header>
+          <h3>How the assistant decides</h3>
+        </header>
+        <ul className={style.how}>
+          <li><b>Tone</b> follows the relationship it reads from the saved name (mummy → caring, “Sir” → respectful, bhai → desi dost) unless you choose one.</li>
+          <li><b>Language</b> mirrors the sender, including Hinglish, with aap / ji manners for elders.</li>
+          <li><b>Memory</b> keeps only facts a contact tells it (name, diet, birthday…), never passwords or OTPs, and never its own replies.</li>
+          <li><b>Learning</b> picks up how each contact writes and how <i>you</i> answer them, per contact, and you can reset it.</li>
+        </ul>
+      </article>
+
+      <article className={style.card}>
+        <header>
+          <h3>Status</h3>
+        </header>
+        <ul className={style.checks}>
+          <li data-ok={isConnected}>WhatsApp {isConnected ? "linked" : "not linked yet"}</li>
+          <li data-ok={Boolean(health?.database)}>Database {health?.database ? "reachable" : "not reachable"}</li>
+          <li data-ok={Boolean(health?.llm)}>Reply model {health?.llm ? "configured" : "needs LLM_API_KEY"}</li>
+          <li data-ok={Boolean(engine)}>
+            Memory search: {engine ? (engine.neural ? "neural embeddings" : "built-in keyword engine (works offline)") : "unknown"}
+          </li>
+        </ul>
+      </article>
+    </div>
   );
 }

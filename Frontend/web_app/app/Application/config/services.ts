@@ -17,11 +17,14 @@ export type ServiceDefinition = {
   shortName: string;
   category: "core" | "workflows" | "channels";
   description: string;
+  // "live" = works today. "soon" = planned: shown greyed out in the sidebar instead of pretending to work.
+  status: "live" | "soon";
 };
 
 export const services: ServiceDefinition[] = [
   {
     id: "whatsapp",
+    status: "live",
     name: "WhatsApp Automation",
     shortName: "WA",
     category: "core",
@@ -29,6 +32,7 @@ export const services: ServiceDefinition[] = [
   },
   {
     id: "workflows",
+    status: "live",
     name: "Event & Workflow Automations",
     shortName: "WF",
     category: "workflows",
@@ -36,6 +40,7 @@ export const services: ServiceDefinition[] = [
   },
   {
     id: "vector_memory",
+    status: "live",
     name: "PgVector Knowledge Bank",
     shortName: "KB",
     category: "core",
@@ -43,6 +48,7 @@ export const services: ServiceDefinition[] = [
   },
   {
     id: "webhooks",
+    status: "soon",
     name: "Webhooks & API Triggers",
     shortName: "WH",
     category: "workflows",
@@ -50,6 +56,7 @@ export const services: ServiceDefinition[] = [
   },
   {
     id: "scheduler",
+    status: "soon",
     name: "Scheduled Actions & Cron",
     shortName: "CR",
     category: "workflows",
@@ -57,6 +64,7 @@ export const services: ServiceDefinition[] = [
   },
   {
     id: "telegram",
+    status: "soon",
     name: "Telegram Automation",
     shortName: "TG",
     category: "channels",
@@ -64,6 +72,7 @@ export const services: ServiceDefinition[] = [
   },
   {
     id: "discord",
+    status: "soon",
     name: "Discord Bot Agent",
     shortName: "DC",
     category: "channels",
@@ -71,6 +80,7 @@ export const services: ServiceDefinition[] = [
   },
   {
     id: "slack",
+    status: "soon",
     name: "Slack Ops Assistant",
     shortName: "SK",
     category: "channels",
@@ -78,6 +88,7 @@ export const services: ServiceDefinition[] = [
   },
   {
     id: "instagram",
+    status: "soon",
     name: "Instagram Direct Automation",
     shortName: "IG",
     category: "channels",
@@ -85,6 +96,7 @@ export const services: ServiceDefinition[] = [
   },
   {
     id: "twitter",
+    status: "soon",
     name: "X / Twitter Automation",
     shortName: "X",
     category: "channels",
@@ -92,6 +104,7 @@ export const services: ServiceDefinition[] = [
   },
   {
     id: "linkedin",
+    status: "soon",
     name: "LinkedIn Lead Assistant",
     shortName: "IN",
     category: "channels",

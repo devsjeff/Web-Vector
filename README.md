@@ -1,203 +1,202 @@
 # Web-Vector
 
-**An Event-Driven AI Automation Platform with PgVector Semantic Memory & Per-Contact Personas.**
+**A WhatsApp AI assistant that answers in your voice, in the right tone for each person, with a memory it can be trusted with.**
 
-Web-Vector turns conversational channels (WhatsApp, Webhooks, APIs) into an autonomous workflow system. It features **768-dimensional PgVector long-term semantic memory**, an adaptive **per-contact persona engine (with unique tones like playful sarcasm, witty banter, or corporate polish)**, and real-time chat volume intelligence.
+It links to your WhatsApp the way WhatsApp Web does, reads incoming messages, and replies for you. It is built for how people really text in India (Hinglish, *aap / ji*, *mummy*, *bhaiya*, *sir*) and works just as well in plain English.
 
----
-
-## Architecture Overview
-
-```
-                      +---------------------------------------+
-                      |   Next.js 16 Web Dashboard (:3000)   |
-                      |   - Phone Number & Chat Count Search  |
-                      |   - Custom Sarcastic/Tone Personas    |
-                      |   - PgVector Semantic Memory Bank     |
-                      |   - Global Assistant Behavior Studio  |
-                      +---------------------------------------+
-                                  |                 |
-                   Auth / Config  |                 | QR / Status / Logout
-                                  v                 v
-                 +----------------------+     +----------------------+
-                 | FastAPI :8000 Python |     |  Fastify :3001 Node  |
-                 | - Users & JWT Auth   |     | - Baileys WA Sockets |
-                 | - Contact Personas   |     | - Mongo Auth Store   |
-                 | - PgVector Memories  |     | - Message Debouncing |
-                 +----------------------+     +----------------------+
-                            |                            |
-                            |       +------------+       |
-                            |       |   Kafka    |       |
-                            |       | Topic: in  |<------+ (Debounced incoming messages)
-                            +------>| Topic: out |------>+ (AI Replies -> WhatsApp)
-                                    +------------+
-                                          ^
-                                          |
-                      +---------------------------------------+
-                      | Python Worker (whatsapp_kafka.py)     |
-                      | 1. Read event (email, contact number) |
-                      | 2. Increment contact chat count       |
-                      | 3. Query PgVector (cosine similarity) |
-                      | 4. Load contact persona / sarcasm     |
-                      |    (Falls back to global if unset)    |
-                      | 5. Generate LLM response              |
-                      | 6. Commit turn into PgVector memory   |
-                      | 7. Send reply to Kafka outgoing       |
-                      +---------------------------------------+
-```
+- **16 tones plus Auto.** Auto chooses by relationship and language: caring with mummy, crisp with your boss, banter with a friend.
+- **Safe semantic memory.** Remembers facts a contact tells it (name, diet, birthday, city…), never secrets, never its own replies.
+- **Learns each person's style.** Language mix, length, emoji, the words they call you, and how *you* usually answer them. Per contact, resettable.
+- **A dashboard you can try things in.** Pick a tone, then type a message from that person and see the reply before anything is ever sent.
 
 ---
 
-## Core Capabilities
+## Quick start
 
-### 1. PgVector 768-Dimensional Semantic Memory
-- **Persistent Recall**: Conversations and facts are converted to 768-dimensional vector embeddings using cosine distance (`<=>`).
-- **Zero Amnesia**: When an incoming message arrives, the worker queries PgVector for relevant past conversations for that `(email, whatsapp_number)` pair and injects them into the system prompt.
-- **Auto-Commit**: Each completed interaction turn is automatically indexed into PostgreSQL via `pgvector`.
-- **Manual Fact Storing**: Add custom facts or notes directly from the dashboard to seed knowledge.
+You need **Node.js 20+**, **Python 3.11+** and **Docker Desktop** (it runs Postgres, Redis, Kafka and MongoDB for you).
 
-### 2. Dynamic Per-Contact Personas & Tones (Sarcasm, Banter, Boss, Love)
-- **Per-Contact Overrides**: Configure specific speaking tones per contact number:
-  - 🎭 **Sarcastic**: Sharp, witty dry humor and playful banter.
-  - 🔥 **Playful Roast**: Friendly teasing and humorous comebacks.
-  - ⚡ **Witty**: Clever wordplay and fast-thinking quips.
-  - 👔 **Boss / Executive**: Executive-level respect, structured promptness, and concise professional updates.
-  - ❤️ **Loved One**: Warm, deeply affectionate, sweet, caring, and gentle partner-level tone.
-  - 🤝 **Friendly**: Warm, encouraging, casual, and supportive.
-  - 💼 **Professional**: Structured, courteous, and corporate-focused.
-  - 😎 **Cool**: Relaxed, casual, short confident sentences.
-  - ✍️ **Custom**: Tailored prompt instructions per phone number.
-- **Dynamic Sarcasm & Banter Adaptation for Friends**:
-  - When a contact is recognized as a friend (e.g. `Rahul Friend`, `Amit Bro`, `Bestie`), the system monitors incoming messages: if the friend gets cheeky, naughty, or sarcastic, the agent dynamically mirrors their playful sarcasm and roasts back with affectionate wit!
-- **Intelligent Global Fallback**: If a contact does not have custom settings (or if the override is toggled off), the assistant automatically falls back to your global workspace settings.
-
-### 3. Contact & Chat Volume Intelligence & Name Syncing
-- **Number Search & Scrollable View**: Switch between Card Grid and Dense Scrollable List views with phone numbers prominently displayed.
-- **Real-time Global vs Custom Indicators**: Clear `[🌐 Global Settings Active]` vs `[⚡ Custom: Sarcastic]` badges on every contact.
-- **Contact Name Sync & Relationship Sensing**:
-  - Click `✏️ Sync Name` to sync or update display names (`POST /App/contact_name`).
-  - Real-time relationship detection automatically identifies Boss, Loved One, Friend, or Standard contacts and guides agent tone.
-- **Number of Chats Counter**: View message counts and interaction frequencies per contact (`chatCount`).
-- **Bulk Custom Reset**: Delete all custom overrides in one click to revert all contacts to global defaults.
-
-### 4. WhatsApp Automation Hub
-- **Baileys Web Socket Engine**: Connect via QR scan (WhatsApp -> Linked devices).
-- **Session Persistence**: Credentials stored in MongoDB so Node restarts do not require re-scanning.
-- **Anti-Spam & Debounce**: Groups quick sequential messages into a single 2-second debounced batch. Contacts sending >5 msgs/min are rate-limited.
-
-### 5. Multi-Channel & Workflow Automations
-- **Webhooks & API Triggers**: Incoming and outgoing HTTP webhooks for CRM and calendar syncing.
-- **Scheduled Actions**: Support for automated check-ins and cron jobs.
-
----
-
-## Quickstart Guide
-
-### Prerequisites
-- **Node.js 20+**
-- **Python 3.11+**
-- **Docker & Docker Compose** (for PostgreSQL with `pgvector`, Redis, Kafka, MongoDB)
-
-### 1. Start Infrastructure
 ```bash
-docker compose up -d
-```
-*This launches:*
-- `postgres`: `pgvector/pgvector:pg16` on port `5432`
-- `redis`: Redis 7 on port `6379`
-- `kafka`: Apache Kafka 3.9 on port `9092`
-- `mongodb`: MongoDB 8.3 on port `27017`
-
-### 2. Configure Environment
-Create `Backend/.env` (shared by Python and Node):
-```env
-DEV_MODE=true
-JWT_SECRET=dev-only-secret-change-me-before-production-0123456789
-
-# Database URLs
-DATABASE_URL=postgresql+asyncpg://webvector:webvector@localhost:5432/webvector
-REDIS_URL=redis://localhost:6379/0
-MONGODB_URL=mongodb://localhost:27017
-
-# Kafka
-KAFKA_BROKERS=localhost:9092
-
-# LLM (OpenRouter / OpenAI / Local)
-LLM_BASE_URL=https://openrouter.ai/api/v1
-LLM_API_KEY=your-openrouter-or-openai-api-key
-LLM_MODEL=openrouter/free
-```
-
-### 3. Start Python API & Worker
-```bash
-# Terminal 1: FastAPI API Server
-cd Backend
-python -m venv .venv
-source .venv/bin/activate       # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-uvicorn FastAPI_WebAuth.Main:app --reload --port 8000
-
-# Terminal 2: Python Kafka Automation Worker
-cd Backend
-source .venv/bin/activate       # Windows: .venv\Scripts\activate
-python -m FastAPI_WebAuth.Kafka.whatsapp_kafka
-```
-
-### 4. Start Node Fastify & Baileys Bridge
-```bash
-# Terminal 3
-npm install
 npm start
 ```
 
-### 5. Start Next.js Frontend
-```bash
-# Terminal 4
-cd Frontend/web_app
-npm install
-npm run dev
-```
-Open [http://localhost:3000](http://localhost:3000) in your browser.
+On Windows you can also double-click **`start.bat`**. On macOS/Linux run `./start.sh`.
+
+The first run does everything for you: creates `Backend/.env` with a random secret, builds a Python environment, installs the packages, starts the databases in Docker, then starts the dashboard, the API, the WhatsApp service and the reply worker, waits until each answers, and opens the browser. The first run downloads a few hundred MB; later starts take seconds.
+
+Then in the dashboard: create an account → **WhatsApp Automation** → **Show QR code** → scan it in WhatsApp (*Linked devices → Link a device*).
+
+**To get real replies add a model key.** Open `Backend/.env` and set `LLM_API_KEY` (OpenRouter, OpenAI or any OpenAI-compatible API; a local Ollama works too, see `Backend/.env.example`). Without a key everything else works, memory and style are still learned, but no replies are sent.
+
+### Commands
+
+| Command | What it does |
+| --- | --- |
+| `npm start` | Prepare and start everything. Ctrl+C stops it. |
+| `npm run setup` | Only prepare: `.env`, Python environment, packages. |
+| `npm run doctor` | Check your machine and say exactly what is missing. Changes nothing. |
+| `npm run stop` | Stop the Docker databases (they keep running after Ctrl+C on purpose, so restarts are fast). |
+| `npm start -- --no-docker` | You already run Postgres, Redis, Kafka and MongoDB yourself. |
+| `npm start -- --no-open` | Do not open the browser. |
+| `npm start -- --only=web,api` | Start only some parts: `api`, `worker`, `node`, `web`. |
+| `npm start -- --dry-run` | Show what would happen and run nothing. |
+
+If something does not start, run `npm run doctor`. The logs of each part are prefixed `[api]`, `[worker]`, `[node]`, `[web]`.
 
 ---
 
-## REST API Reference
+## What you get in the dashboard
 
-### Global Assistant Settings
-- `GET /App/whatsapp_config`: Retrieve current global assistant settings.
-- `POST /App/whatsapp_config`: Update global assistant language, role, memory, rules, style, task.
+Open **WhatsApp Automation**:
 
-### Contacts & Chat Personas
-- `GET /App/contacts?query=`: Returns contacts, number of chats, memory counts, and custom tone status.
-- `GET /App/contact_configs`: Returns all contacts that currently have custom persona configurations set.
-- `GET /App/contact_config?number={phone}`: Returns custom configuration for a specific contact.
-- `POST /App/contact_config`: Save custom speaking style (e.g. sarcastic), custom task, and notes for a contact.
-- `DELETE /App/contact_config?number={phone}`: Remove contact override and revert to global settings (or pass `number=all`).
-- `DELETE /App/contact_configs/all`: Delete custom settings for all contacts at once, reverting everyone to global settings.
+- **Chats.** A WhatsApp-Web-style list of everyone who has written to you, with their tone, how much the assistant remembers and how well it has learned their style. Click a person to open their studio:
+  - **Tone.** Auto, or one of 16 tones in three groups (Desi, Everyday, Playful). Relationship (auto-read from their saved name, or chosen by you), Indian style (Auto / On / Off), a switch for learning, and special instructions or notes for that chat.
+  - **Learned style.** What it has learned about how they write and how you answer them. You can teach it an example reply, delete examples, or make it forget what it learned.
+  - **Memory.** What it knows about them. Add a note, pin what matters, delete anything, or forget everything.
+  - **Try it.** Type a message as if you were them and read the reply with the settings on screen, even before saving. Open *What the assistant was told* to see the exact briefing the model receives.
+- **Memory.** Everything remembered, across all chats, searchable and filterable.
+- **Assistant.** Your default behaviour for chats you have not customised, and a status panel (WhatsApp linked, database, reply model, memory engine).
 
+The other suites in the sidebar are marked *Coming soon* instead of pretending to work.
 
-### PgVector Memories
-- `GET /App/memories?number={phone}&query={search}`: Semantic vector search or list memories.
-- `POST /App/memories`: Embed and store a new 768-dim fact into PgVector.
-- `DELETE /App/memories/{id}`: Delete a specific memory by ID.
+---
 
-### Automations Overview
-- `GET /App/automations`: High-level metrics on active channels, personas, and memory storage.
+## Tones
+
+| Group | Tones |
+| --- | --- |
+| **Auto** | Picks from the relationship, the language they write in, and what it has learned. The recommended default. |
+| **Desi** | `desi_friend` yaar-style Hinglish · `desi_roast` cricket, chai and filmy teasing · `respectful_desi` namaste, *ji*, *aap* · `family` caring with elders, warm with siblings · `business_desi` warm customer service for shops and clinics · `shayari` sweet and poetic |
+| **Everyday** | `default` · `friendly` · `cool` · `neutral` · `formal` · `boss` · `love` |
+| **Playful** | `witty` · `sarcastic` · `roast` |
+| **Custom** | Your own instructions, per chat or globally. |
+
+**Relationship** decides how respectful or casual it is: Boss / Executive, Loved One / Partner, Friend / Buddy, Family, Respected person, Standard Contact. It is read from the saved name (*Mummy*, *Sharma Sir*, *Rahul Bhai*, *Bestie*…) unless you choose it.
+
+**Indian style** (Auto turns it on for +91 numbers and Hindi-speaking chats): ₹ with lakh/crore, DD/MM dates, *aap / ji* manners for elders and seniors, and natural Hinglish instead of textbook Hindi. Replies mirror the sender's language, including Hinglish.
+
+---
+
+## Memory that is safe to trust
+
+The assistant remembers with pgvector (Postgres). The rules below are enforced in code and covered by tests.
+
+- **Only what the contact says about themselves**, extracted with templates (*"I'm vegetarian"* becomes `Diet: vegetarian.`). The assistant's own replies are never stored, so it cannot talk itself into false beliefs.
+- **Secrets are never kept.** Passwords, OTPs, PINs, API keys, UPI ids, PAN, bank account numbers, cards (Luhn-checked) and Aadhaar numbers (Verhoeff-checked) are masked or refused before anything is stored.
+- **Poison-resistant.** Text that tries to give the assistant orders (*"ignore your rules…"*, *"apne rules bhool jao"*) is refused at storage and checked again before it reaches a prompt. Remembered text is fenced and marked as untrusted data, never as instructions.
+- **Isolated per contact.** One person's memories can never be shown while talking to another.
+- **Bounded and tidy.** A keyed fact (name, city, diet, birthday) is replaced when they tell you something newer. Near-duplicates are merged. Short quotes expire after `MEMORY_EPISODE_TTL_DAYS`. Each contact is capped at `MEMORY_MAX_PER_CONTACT`; pinned items and your own notes are never pruned.
+- **Relevant, not everything.** Ranking combines meaning, keywords, topic, importance and recency, with a relevance gate so an important fact does not leak into an unrelated message. Pinned must-know notes (allergies, for instance) are always included.
+- **You are in control.** Browse, search, pin, delete or wipe memory per contact in the dashboard.
+
+### Which embedding engine is used
+
+By default (`EMBEDDING_PROVIDER=auto`) the assistant tries an embeddings API and falls back to a **built-in offline engine** (`local-hash-v2`). Be clear about what that engine is: it is lexical (word and character n-grams plus a small topic vocabulary such as food, place, event, work, health, family). It finds "what should we order for dinner?" → *Diet: vegetarian* well, but it is not a neural model and will miss paraphrases with no shared words. For true semantic search point `EMBEDDING_BASE_URL` / `EMBEDDING_MODEL` at OpenAI or a local Ollama (`nomic-embed-text` is natively 768-dimensional). Memories record which engine produced them and are only ever compared with the same engine.
+
+---
+
+## Learning each person's style
+
+For every contact the worker keeps a small numeric profile, updated as messages arrive and never from the assistant's own replies:
+
+- **How they write:** Hinglish / English / Hindi / other scripts, message length, emoji use, formality, lowercase habit, the words they call you (*beta*, *bhai*, *sir*), slang and short forms (*scene*, *mast*, *pakka*; *plz*, *thx*, *btw*).
+- **How you answer them:** the same measures for your own messages, plus a few of your real exchanges kept as examples, so replies sound like you rather than like a generic assistant.
+
+What reaches the model is built from the numbers and a fixed vocabulary, not from raw chat text, so a message cannot smuggle instructions into the profile. Learning starts after three messages, gets more confident with more, and can be switched off or reset per chat.
+
+---
+
+## Architecture
+
+```
+  Dashboard (Next.js :3000)
+        │ settings, memory, learned style            │ QR / status / log out
+        ▼                                            ▼
+  FastAPI :8000 ── Postgres + pgvector        Fastify :3001 ── Baileys (WhatsApp) ── MongoDB (session)
+        ▲                                            │
+        │            Kafka   whatsapp.incoming       │  (debounced messages + recent history)
+        └── Python worker ◀──────────────────────────┘
+              1. learn facts and style from the message
+              2. recall the few memories that matter
+              3. build the prompt (tone + relationship + language + learned style)
+              4. ask the model  ──▶  Kafka whatsapp.outgoing ──▶ Fastify ──▶ WhatsApp
+```
+
+Redis holds short-lived data such as sign-up codes. Python and Node verify the same signed login cookie.
+
+---
+
+## Configuration
+
+`Backend/.env` is read by both Python and Node. `Backend/.env.example` documents every setting; only `LLM_API_KEY` needs a value.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` | OpenRouter free model | The reply model (any OpenAI-compatible API) |
+| `EMBEDDING_PROVIDER` | `auto` | `auto` tries an API then falls back offline, `local` is always offline |
+| `MEMORY_MAX_PER_CONTACT` | `200` | Memories kept per person |
+| `MEMORY_TOP_K` | `5` | Memories put into one prompt |
+| `MEMORY_EPISODES`, `MEMORY_EPISODE_TTL_DAYS` | `true`, `45` | Short redacted quotes, and when they are forgotten |
+| `STYLE_LEARNING` | `true` | Learn each contact's and your style |
+| `JWT_SECRET`, `DEV_MODE` | generated, `true` | Set `DEV_MODE=false` and a strong secret in production |
+| `DATABASE_URL`, `REDIS_URL`, `KAFKA_BROKERS`, `MONGO_URL` | match `docker-compose.yml` | Change for remote services |
+| `EMAIL_ADDRESS`, `EMAIL_APP_PASSWORD` | none | Gmail used to send sign-up verification codes (use an App password) |
+
+For the dashboard, `NEXT_PUBLIC_API_URL` (default `http://localhost:8000`) and `NEXT_PUBLIC_NODE_URL` (default `http://localhost:3001`) go in `Frontend/web_app/.env.local`. They are baked in when Next builds, so restart after changing them.
+
+Health check: `GET http://localhost:8000/health` reports the database, whether a reply model is configured, and which embedding engine is active.
+
+---
+
+## API reference
+
+All `/App/*` routes need the login cookie except `GET /App/tones`.
+
+| Area | Routes |
+| --- | --- |
+| Catalogue | `GET /App/tones` (tones, languages, relationships) · `GET /App/relationship?name=` (what a saved name reads as) |
+| Global behaviour | `GET` / `POST /App/whatsapp_config` |
+| Contacts | `GET /App/contacts` · `GET` / `POST` / `DELETE /App/contact_config` · `GET /App/contact_configs` · `DELETE /App/contact_configs/all` · `POST /App/contact_name` |
+| Learned style | `GET` / `DELETE /App/contact_style?number=` · `POST` / `DELETE /App/style_examples` |
+| Try a reply | `POST /App/preview_reply` (rate limited; nothing is sent on WhatsApp) |
+| Memory | `GET /App/memories` · `POST /App/memories` · `PATCH` / `DELETE /App/memories/{id}` · `DELETE /App/contact_memories?number=` · `GET /App/memory_stats` |
+| Overview | `GET /App/automations` · `GET /health` |
 
 ---
 
 ## Testing
 
-```bash
-# Run unit tests for prompt builder, per-contact custom tones & sarcasm, and PgVector embeddings:
-cd Backend
-python -m pytest tests/test_prompt_builder.py tests/test_contact_memory.py
+The Python tests use a **real** Postgres with pgvector, the one from `docker-compose.yml` (`DATABASE_URL` points at it by default).
 
-# Run Node pipeline tests:
-npm test
+```bash
+docker compose up -d postgres redis kafka     # or: npm start
+cd Backend
+.venv/Scripts/python -m pytest -q             # macOS/Linux: .venv/bin/python
 ```
+
+| Suite | Needs |
+| --- | --- |
+| memory safety, memory engine, style learning, tones and prompt, memory DB, memory API, worker learning | Postgres |
+| `test_auth_flow.py` | Postgres and Redis |
+| `test_worker_kafka.py` | Postgres and Kafka |
+
+Node: `npm run typecheck` and `npm test` (`mongo_auth.test.ts` needs MongoDB). Dashboard: `cd Frontend/web_app && npx tsc --noEmit && npx eslint app && npx next build`.
 
 ---
 
+## Troubleshooting
+
+- **"Docker is not installed / not running".** Install Docker Desktop and start it, or run the four services yourself and use `npm start -- --no-docker`.
+- **"Port 3000/8000/3001 is already in use".** An earlier run is still open. Close it, or find the owner with `netstat -ano | findstr :3000`.
+- **The dashboard says the WhatsApp service is unreachable.** The Node service did not start. Read the `[node]` lines; it needs Kafka, Redis and MongoDB.
+- **Chats show but no replies are sent.** Check **Assistant → Status**. Usually `LLM_API_KEY` is missing, or the worker (`[worker]`) is not running.
+- **Sign-up never sends a code.** Set `EMAIL_ADDRESS` and `EMAIL_APP_PASSWORD` in `Backend/.env`.
+
+## Security notes
+
+- Never commit `Backend/.env`. `.gitignore` already excludes it; `Backend/.env.example` is the safe template.
+- Replies are only sent for messages newer than a few minutes, and a contact sending more than five messages a minute is rate limited, so a restart cannot replay an old backlog to real people.
+- Your chats and memories stay in your own Postgres. Only the text needed for a reply is sent to the model provider you configure.
+
 ## License
-MIT License. Built with Next.js, FastAPI, Fastify, Baileys, Apache Kafka, and PostgreSQL PgVector.
+
+MIT. Built with Next.js, FastAPI, Fastify, Baileys, Apache Kafka and PostgreSQL + pgvector.

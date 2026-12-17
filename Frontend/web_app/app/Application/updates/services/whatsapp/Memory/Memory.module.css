@@ -1,0 +1,377 @@
+/* Memory screens (account-wide explorer + the reusable list). Uses the --wa-* palette from the WhatsApp root. */
+
+.explorer {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  padding: 18px 20px 20px;
+  background: var(--wa-bg);
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(90px, 1fr)) minmax(180px, 2fr);
+  gap: 10px;
+}
+
+.stats div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--wa-line);
+  border-radius: 10px;
+  background: var(--wa-panel);
+}
+
+.stats b {
+  font-size: 1.35rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.stats span {
+  color: var(--wa-muted);
+  font-size: 0.75rem;
+}
+
+.safe {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--wa-green-soft);
+  color: #b5ebdd;
+  font-size: 0.82rem;
+  line-height: 1.55;
+}
+
+.safe svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  font-size: 1.05rem;
+}
+
+.legacy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px dashed rgba(255, 210, 121, 0.4);
+  border-radius: 10px;
+  color: #ffe3a6;
+  font-size: 0.83rem;
+}
+
+/* toolbar ------------------------------------------------------------------ */
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.search {
+  display: flex;
+  flex: 1 1 240px;
+  align-items: center;
+  gap: 9px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--wa-panel-2);
+  color: var(--wa-muted);
+}
+
+.search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--wa-text);
+  font: inherit;
+}
+
+.search input::placeholder {
+  color: var(--wa-muted);
+}
+
+.search input:focus-visible {
+  outline: none;
+}
+
+.search:focus-within {
+  outline: 2px solid var(--wa-blue);
+}
+
+.select,
+.input {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--wa-line);
+  border-radius: 999px;
+  background: var(--wa-panel-2);
+  color: var(--wa-text);
+  font: inherit;
+}
+
+.select {
+  max-width: 100%;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chip,
+.chipOn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 13px;
+  border: 1px solid var(--wa-line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--wa-muted);
+  cursor: pointer;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.chip:hover {
+  background: var(--wa-hover);
+  color: var(--wa-text);
+}
+
+.chipOn {
+  border-color: transparent;
+  background: var(--wa-green-soft);
+  color: var(--wa-green);
+}
+
+.chip i,
+.chipOn i {
+  font-style: normal;
+  font-size: 0.72rem;
+  opacity: 0.8;
+}
+
+.add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.add .input {
+  flex: 1 1 220px;
+}
+
+.pinCheck {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--wa-muted);
+  font-size: 0.82rem;
+}
+
+.addBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--wa-green);
+  color: #04130f;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.addBtn:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.error {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(241, 92, 109, 0.12);
+  color: #ffc1c9;
+  font-size: 0.85rem;
+}
+
+.scroll {
+  flex: 1;
+  min-height: 160px;
+  overflow-y: auto;
+}
+
+/* list --------------------------------------------------------------------- */
+
+.list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--wa-line);
+  border-radius: 10px;
+  background: var(--wa-panel);
+}
+
+.rowLegacy {
+  opacity: 0.6;
+}
+
+.rowMain {
+  min-width: 0;
+}
+
+.rowTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+
+.badge {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--wa-panel-2);
+  color: var(--wa-muted);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.kind_fact {
+  background: rgba(83, 189, 235, 0.14);
+  color: var(--wa-blue);
+}
+
+.kind_event {
+  background: rgba(255, 210, 121, 0.14);
+  color: var(--wa-amber);
+}
+
+.kind_commitment {
+  background: rgba(241, 92, 109, 0.14);
+  color: #ff9aa6;
+}
+
+.kind_note {
+  background: var(--wa-green-soft);
+  color: var(--wa-green);
+}
+
+.who {
+  color: var(--wa-text);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.core,
+.match {
+  color: var(--wa-muted);
+  font-size: 0.72rem;
+}
+
+.core {
+  color: var(--wa-green);
+}
+
+.text {
+  margin: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+
+.meta {
+  margin: 4px 0 0;
+  color: var(--wa-muted);
+  font-size: 0.75rem;
+}
+
+.rowActions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+}
+
+.iconBtn {
+  display: inline-grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--wa-muted);
+  cursor: pointer;
+  font-size: 1.05rem;
+}
+
+.iconBtn:hover {
+  background: var(--wa-hover);
+  color: var(--wa-text);
+}
+
+.pinned {
+  background: var(--wa-green-soft);
+  color: var(--wa-green);
+}
+
+.empty {
+  display: grid;
+  min-height: 120px;
+  place-items: center;
+  padding: 24px;
+  color: var(--wa-muted);
+  line-height: 1.6;
+  text-align: center;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 700px) {
+  .stats {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .statWide {
+    grid-column: 1 / -1;
+  }
+
+  .explorer {
+    padding: 14px 12px;
+  }
+}

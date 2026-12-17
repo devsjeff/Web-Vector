@@ -4,8 +4,12 @@
   "description": "Web Vector - Node side: Fastify API + Baileys WhatsApp sessions + Kafka bridge",
   "type": "module",
   "scripts": {
+    "start": "node scripts/launch.mjs start",
+    "setup": "node scripts/launch.mjs setup",
+    "doctor": "node scripts/launch.mjs doctor",
+    "stop": "node scripts/launch.mjs stop",
     "dev": "tsx watch Backend/Node/Fastify/server.ts",
-    "start": "tsx Backend/Node/Fastify/server.ts",
+    "start:node": "tsx Backend/Node/Fastify/server.ts",
     "typecheck": "tsc --noEmit -p Backend/Node/tsconfig.json",
     "test": "tsx --test Backend/Node/tests/*.test.ts"
   },

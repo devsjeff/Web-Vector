@@ -27,6 +27,10 @@ class ChatMessage(_Wire):
     from_me: bool
     text: str = ""
     timestamp: int = 0  # unix seconds
+    # True when OUR assistant sent this message (from_me is then also True). Lets the worker tell the owner typing
+    # personally apart from the assistant's own replies, so it never learns the owner's "voice" from itself.
+    # Older Node builds do not send it; the worker also keeps a hash guard of its own replies.
+    bot: bool = False
 
     @field_validator("timestamp", mode="before")
     @classmethod
@@ -38,7 +42,7 @@ class ChatMessage(_Wire):
         except (TypeError, ValueError):
             return 0
 
-    @field_validator("from_me", mode="before")
+    @field_validator("from_me", "bot", mode="before")
     @classmethod
     def _coerce_from_me(cls, v: Any) -> bool:
         if isinstance(v, bool):

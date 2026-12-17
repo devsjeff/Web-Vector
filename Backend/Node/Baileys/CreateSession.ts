@@ -207,7 +207,7 @@ export async function sendReply(event: OutgoingEvent) {
 
   // Remember our own reply in the history so the next question has the full conversation.
   const chat = session.chats.get(event.chatJid);
-  if (chat && sent?.key.id) addToHistory(chat, { messageId: sent.key.id, fromMe: true, text: event.reply, timestamp: Math.floor(Date.now() / 1000) });
+  if (chat && sent?.key.id) addToHistory(chat, { messageId: sent.key.id, fromMe: true, bot: true, text: event.reply, timestamp: Math.floor(Date.now() / 1000) });
 
   console.log(`[${event.email}] replied to ${event.chatWithNumber}`);
 }
