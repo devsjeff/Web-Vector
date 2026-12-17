@@ -76,3 +76,6 @@ logs/
 Frontend/web_app/next-env.d.ts
 Backend/.venv/
 *.tsbuildinfo
+
+# Archives of the project (they once carried a .env); never commit them
+*.zip
